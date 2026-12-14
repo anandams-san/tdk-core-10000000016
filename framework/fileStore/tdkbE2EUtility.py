@@ -709,9 +709,6 @@ def parseDeviceConfig(obj):
         global dut_username
         dut_username = config.get(deviceConfig, "DUT_USERNAME", fallback="")
 
-        global dut_password
-        dut_password = config.get(deviceConfig, "DUT_PASSWORD", fallback="")
-
         global dut_ssh_port
         dut_ssh_port = config.get(deviceConfig, "DUT_SSH_PORT", fallback="")
 
@@ -729,15 +726,6 @@ def parseDeviceConfig(obj):
 
         global wlan_ssh_port
         wlan_ssh_port = config.get(deviceConfig, "WLAN_SSH_PORT", fallback="")
-
-        global mlo_enable
-        mlo_enable = config.get(deviceConfig, "MLO_ENABLE", fallback="")
-
-        global mlo_ssid
-        mlo_ssid = config.get(deviceConfig, "MLO_SSID", fallback="")
-
-        global mlo_password
-        mlo_password = config.get(deviceConfig, "MLO_PASSWORD", fallback="")
 
         global dhcpv6_pd_prefix_param
         dhcpv6_pd_prefix_param = config.get(deviceConfig, "DHCPV6_PD_PREFIX_PARAM", fallback="")

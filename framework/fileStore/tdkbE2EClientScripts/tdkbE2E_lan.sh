@@ -936,6 +936,195 @@ del_ipv6_host_route()
         echo "OUTPUT:$value"
 }
 
+# Get the active NetworkManager connection profile for a LAN interface.
+nmcli_get_connection_profile()
+{
+        if [ -z "$var2" ]; then
+                printf 'OUTPUT:1\nLAN interface is required'
+                return
+        fi
+
+        result="$(nmcli -g GENERAL.CONNECTION device show "$var2" 2>&1)"
+        status=$?
+        printf 'OUTPUT:%s\n%s' "$status" "$result"
+}
+
+# Get an active LAN profile and one profile setting.
+nmcli_get_connection_profile_setting()
+{
+        if [ -z "$var2" ] || [ "$var3" != "ipv4.never-default" ]; then
+                printf 'OUTPUT:1\nLAN interface and supported profile setting are required'
+                return
+        fi
+
+        profile="$(nmcli -g GENERAL.CONNECTION device show "$var2" 2>&1)"
+        status=$?
+        if [ "$status" -ne 0 ] || [ -z "$profile" ] || [ "$profile" = "--" ]; then
+                printf 'OUTPUT:%s\n%s' "$status" "$profile"
+                return
+        fi
+
+        setting="$(nmcli -g "$var3" connection show id "$profile" 2>&1)"
+        status=$?
+        printf 'OUTPUT:%s\n%s\n%s' "$status" "$profile" "$setting"
+}
+
+# Read supported IPv4 profile settings.
+nmcli_get_connection_settings()
+{
+        case "$var3" in
+                "ipv4.never-default"|"ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.never-default")
+                        ;;
+                *)
+                        printf 'OUTPUT:1\nUnsupported NetworkManager profile settings'
+                        return
+                        ;;
+        esac
+        if [ -z "$var2" ]; then
+                printf 'OUTPUT:1\nLAN interface is required'
+                return
+        fi
+
+        profile="$(nmcli -g GENERAL.CONNECTION device show "$var2" 2>&1)"
+        status=$?
+        if [ "$status" -ne 0 ] || [ -z "$profile" ] || [ "$profile" = "--" ]; then
+                if [ "$status" -eq 0 ]; then
+                        status=1
+                fi
+                printf 'OUTPUT:%s\n%s' "$status" "$profile"
+                return
+        fi
+
+        result="$(nmcli -g "$var3" connection show id "$profile" 2>&1)"
+        status=$?
+        printf 'OUTPUT:%s\n%s' "$status" "$result"
+}
+
+# Read DHCP options from a LAN interface.
+nmcli_get_dhcp_options()
+{
+        if [ -z "$var2" ]; then
+                printf 'OUTPUT:1\nLAN interface is required'
+                return
+        fi
+
+        result="$(nmcli -g DHCP4.OPTION device show "$var2" 2>&1)"
+        status=$?
+        printf 'OUTPUT:%s\n%s' "$status" "$result"
+}
+
+# Configure a LAN profile with a manual IPv4 address atomically.
+nmcli_set_manual_ipv4()
+{
+        case "$var4" in
+                ""|*[!0-9]*)
+                        printf 'OUTPUT:1\nInvalid IPv4 prefix length'
+                        return
+                        ;;
+        esac
+        if [ -z "$var2" ] || [ -z "$var3" ] || [ -z "$var5" ] || [ "$var4" -lt 1 ] || [ "$var4" -gt 32 ]; then
+                printf 'OUTPUT:1\nLAN interface, IPv4 address, prefix length and gateway are required'
+                return
+        fi
+        if [ -n "$var6" ] && [ "$var6" != "yes" ] && [ "$var6" != "no" ]; then
+                printf 'OUTPUT:1\nipv4.never-default must be yes or no'
+                return
+        fi
+
+        profile="$(nmcli -g GENERAL.CONNECTION device show "$var2" 2>&1)"
+        status=$?
+        if [ "$status" -ne 0 ] || [ -z "$profile" ] || [ "$profile" = "--" ]; then
+                if [ "$status" -eq 0 ]; then
+                        status=1
+                fi
+                printf 'OUTPUT:%s\n%s' "$status" "$profile"
+                return
+        fi
+        if [ -n "$var6" ]; then
+                result="$(nmcli connection modify id "$profile" ipv4.method manual \
+                        ipv4.addresses "$var3/$var4" ipv4.gateway "$var5" \
+                        ipv4.never-default "$var6" 2>&1)"
+        else
+                result="$(nmcli connection modify id "$profile" ipv4.method manual \
+                        ipv4.addresses "$var3/$var4" ipv4.gateway "$var5" 2>&1)"
+        fi
+        status=$?
+        printf 'OUTPUT:%s\n%s' "$status" "$result"
+}
+
+# Activate a LAN profile on the requested interface.
+nmcli_activate_connection()
+{
+        if [ -z "$var2" ]; then
+                printf 'OUTPUT:1\nLAN interface is required'
+                return
+        fi
+
+        profile="$(nmcli -g GENERAL.CONNECTION device show "$var2" 2>&1)"
+        status=$?
+        if [ "$status" -ne 0 ] || [ -z "$profile" ] || [ "$profile" = "--" ]; then
+                if [ "$status" -eq 0 ]; then
+                        status=1
+                fi
+                printf 'OUTPUT:%s\n%s' "$status" "$profile"
+                return
+        fi
+
+        result="$(nmcli connection up id "$profile" ifname "$var2" 2>&1)"
+        status=$?
+        printf 'OUTPUT:%s\n%s' "$status" "$result"
+}
+
+# Restore a LAN profile to DHCP and optionally restore never-default.
+nmcli_restore_dhcp()
+{
+        if [ -z "$var2" ]; then
+                printf 'OUTPUT:1\nLAN interface is required'
+                return
+        fi
+        if [ -n "$var3" ] && [ "$var3" != "yes" ] && [ "$var3" != "no" ]; then
+                printf 'OUTPUT:1\nipv4.never-default must be yes or no'
+                return
+        fi
+
+        profile="$(nmcli -g GENERAL.CONNECTION device show "$var2" 2>&1)"
+        status=$?
+        if [ "$status" -ne 0 ] || [ -z "$profile" ] || [ "$profile" = "--" ]; then
+                if [ "$status" -eq 0 ]; then
+                        status=1
+                fi
+                printf 'OUTPUT:%s\n%s' "$status" "$profile"
+                return
+        fi
+
+        if [ -n "$var3" ]; then
+                result="$(nmcli connection modify id "$profile" ipv4.method auto \
+                        ipv4.addresses '' ipv4.gateway '' ipv4.never-default "$var3" 2>&1)"
+        else
+                result="$(nmcli connection modify id "$profile" ipv4.method auto \
+                        ipv4.addresses '' ipv4.gateway '' 2>&1)"
+        fi
+        status=$?
+        if [ "$status" -eq 0 ]; then
+                result="$(nmcli connection up id "$profile" ifname "$var2" 2>&1)"
+                status=$?
+        fi
+        printf 'OUTPUT:%s\n%s' "$status" "$result"
+}
+
+# Ping using a configured source IPv4 address.
+ping_from_source_ip()
+{
+        if [ -z "$var2" ] || [ -z "$var3" ]; then
+                printf 'OUTPUT:1\nSource and destination IPv4 addresses are required'
+                return
+        fi
+
+        result="$(ping -I "$var2" -c 3 -W 2 "$var3" 2>&1)"
+        status=$?
+        printf 'OUTPUT:%s\n%s' "$status" "$result"
+}
+
 # Store the arguments to a variable
 event=$1
 var2=$2
@@ -1075,7 +1264,21 @@ case $event in
         add_ipv6_host_route;;
     "del_ipv6_host_route")
         del_ipv6_host_route;;
+    "nmcli_get_connection_profile")
+         nmcli_get_connection_profile;;
+    "nmcli_get_connection_profile_setting")
+         nmcli_get_connection_profile_setting;;
+    "nmcli_get_connection_settings")
+         nmcli_get_connection_settings;;
+    "nmcli_get_dhcp_options")
+         nmcli_get_dhcp_options;;
+    "nmcli_set_manual_ipv4")
+         nmcli_set_manual_ipv4;;
+    "nmcli_activate_connection")
+         nmcli_activate_connection;;
+    "nmcli_restore_dhcp")
+         nmcli_restore_dhcp;;
+    "ping_from_source_ip")
+         ping_from_source_ip;;
    *) echo "Invalid Argument passed";;
 esac
-
-

@@ -580,7 +580,15 @@ iperf3_link_test_bidir()
 stop_iperf3_client()
 {
         pkill -f "iperf3 -c" > /dev/null 2>&1
-        echo "OUTPUT:SUCCESS"
+        rc=$?
+        # pkill rc=0 -> a matching process was found and killed
+        # pkill rc=1 -> no matching process was running (already stopped, not a failure)
+        # any other rc indicates a real pkill error
+        if [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ]; then
+                echo "OUTPUT:SUCCESS"
+        else
+                echo "OUTPUT:FAILURE"
+        fi
 }
 
 export PATH="$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"

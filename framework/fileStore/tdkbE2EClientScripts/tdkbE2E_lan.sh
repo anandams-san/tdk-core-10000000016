@@ -512,6 +512,77 @@ read_fileContent()
     fi
 }
 
+# Resolve the NetworkManager connection name bound to the LAN interface
+get_lan_connection_name()
+{
+        value="$(nmcli -t -f DEVICE,CONNECTION device status | awk -F: -v iface="$var2" '$1==iface {print $2}')"
+        if [ -n "$value" ]; then
+                echo "OUTPUT:$value"
+        else
+                echo "OUTPUT:FAILURE"
+        fi
+}
+
+# Force or restore the link speed and duplex of a NetworkManager connection
+set_lan_link_speed_duplex()
+{
+        if ! modify_cmd="$(sudo nmcli connection modify "$var2" 802-3-ethernet.auto-negotiate yes 802-3-ethernet.speed "$var3" 802-3-ethernet.duplex "$var4" 2>&1)"; then
+                echo "MODIFY_RESULT:$modify_cmd"
+                echo "OUTPUT:FAILURE"
+                return 1
+        fi
+        activate_cmd="$(sudo nmcli connection up "$var2" 2>&1)"
+        echo "MODIFY_RESULT:$modify_cmd"
+        echo "ACTIVATE_RESULT:$activate_cmd"
+        if echo "$activate_cmd" | grep -q "Connection successfully activated"; then
+                echo "OUTPUT:SUCCESS"
+        else
+                echo "OUTPUT:FAILURE"
+        fi
+}
+
+# Traffic is forced out the LAN interface via "-B $var3" below.
+# Run a single-direction iperf3 throughput test and report the receiver line value in Mbit/s
+iperf3_link_test()
+{
+        if [ "$var4" = "R" ]; then
+                iperf_output="$(iperf3 -c $var2 -B $var3 -t 10 -O 2 -f m -R 2>&1)"
+        else
+                iperf_output="$(iperf3 -c $var2 -B $var3 -t 10 -O 2 -f m 2>&1)"
+        fi
+        receiver_line="$(echo "$iperf_output" | grep receiver | tail -1)"
+        receiver_mbps="$(echo "$receiver_line" | awk '{for(i=1;i<=NF;i++) if ($i=="Mbits/sec") print $(i-1)}')"
+        echo "RECEIVER_LINE:$receiver_line"
+        if [ -n "$receiver_mbps" ]; then
+                echo "OUTPUT:$receiver_mbps"
+        else
+                echo "OUTPUT:FAILURE"
+        fi
+}
+
+# Run a bidirectional iperf3 throughput test, sum the two receiver lines and report each direction
+# Traffic is forced out the LAN interface via "-B $var3" below.
+iperf3_link_test_bidir()
+{
+        iperf_output="$(iperf3 -c $var2 -B $var3 -t 10 -O 2 -f m --bidir 2>&1)"
+        receiver_lines="$(echo "$iperf_output" | grep receiver)"
+        tx_mbps="$(echo "$receiver_lines" | sed -n '1p' | awk '{for(i=1;i<=NF;i++) if ($i=="Mbits/sec") print $(i-1)}')"
+        rx_mbps="$(echo "$receiver_lines" | sed -n '2p' | awk '{for(i=1;i<=NF;i++) if ($i=="Mbits/sec") print $(i-1)}')"
+        if [ -n "$tx_mbps" ] && [ -n "$rx_mbps" ]; then
+                sum_mbps="$(echo "$tx_mbps $rx_mbps" | awk '{printf "%.2f", $1+$2}')"
+                echo "OUTPUT:$sum_mbps,$tx_mbps,$rx_mbps"
+        else
+                echo "OUTPUT:FAILURE"
+        fi
+}
+
+# Defensive cleanup: kill any iperf3 client process left running on the LAN client.
+stop_iperf3_client()
+{
+        pkill -f "iperf3 -c" > /dev/null 2>&1
+        echo "OUTPUT:SUCCESS"
+}
+
 export PATH="$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 dhcpv6_fail()
@@ -960,6 +1031,16 @@ case $event in
         kill_netcat;;
     "read_fileContent")
         read_fileContent;;
+    "get_lan_connection_name")
+        get_lan_connection_name;;
+    "set_lan_link_speed_duplex")
+        set_lan_link_speed_duplex;;
+    "iperf3_link_test")
+        iperf3_link_test;;
+    "iperf3_link_test_bidir")
+        iperf3_link_test_bidir;;
+    "stop_iperf3_client")
+        stop_iperf3_client;;
    "capture_start")
         dhcpv6_capture_start "$var2" "$var3" "$var4" "$var5" "$var6";;
    "capture_status")
@@ -996,4 +1077,5 @@ case $event in
         del_ipv6_host_route;;
    *) echo "Invalid Argument passed";;
 esac
+
 

@@ -236,6 +236,12 @@ def parseDeviceConfig(obj):
         global lan_port_number
         lan_port_number = config.get(deviceConfig, "LAN_PORT_Number")
 
+        global lan_port_name
+        lan_port_name = config.get(deviceConfig, "LAN_PORT_Name")
+
+        global throughput_tolerance_percent
+        throughput_tolerance_percent = float(config.get(deviceConfig, "THROUGHPUT_TOLERANCE_PERCENT"))
+
         global wan_ip
         wan_ip = config.get(deviceConfig, "WAN_IP")
 

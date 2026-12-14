@@ -17,11 +17,9 @@
 # limitations under the License.
 ##########################################################################
 
-import configparser
 from decimal import Decimal, InvalidOperation
 import ipaddress
 import json
-import os
 import posixpath
 import re
 import shlex
@@ -36,8 +34,14 @@ from tdkutility import (
 )
 
 
-device_config = {}
-active_device_name = None
+def device_setting(key, default=""):
+    # Function Name: Device Setting
+    # Syntax      : device_setting(key, default="")
+    # Description : Reads a value parsed by tdkbE2EUtility.parseDeviceConfig(), which the test must call first.
+    # Parameters  : key - device config option name; default - value when unset
+    # Return Value: stripped configured value or default
+    value = getattr(tdkbE2EUtility, key.lower(), "")
+    return str(value).strip() if value not in (None, "") else default
 
 
 def log_action(text):
@@ -66,13 +70,13 @@ def script_output_text(output):
     return "\n".join(lines), marker_failed
 
 
-def configured_integer(section, key, default=None, minimum=1, maximum=None):
+def configured_integer(key, default=None, minimum=1, maximum=None):
     # Function Name: Configured Integer
-    # Syntax      : configured_integer(section, key, default=None, minimum=1, maximum=None)
-    # Description : Read a bounded integer without test-script configuration parsing.
-    # Parameters  : section, key, default, minimum, maximum
+    # Syntax      : configured_integer(key, default=None, minimum=1, maximum=None)
+    # Description : Read a bounded integer from the parsed device configuration.
+    # Parameters  : key, default, minimum, maximum
     # Return Value: Function result
-    value = section.get(key, str(default) if default is not None else "").strip()
+    value = device_setting(key, str(default) if default is not None else "")
     if not value:
         raise ValueError("Configure " + key + " in the active TDK device config")
     try:
@@ -84,13 +88,13 @@ def configured_integer(section, key, default=None, minimum=1, maximum=None):
     return number
 
 
-def configured_path(section, key, required=True):
+def configured_path(key, required=True):
     # Function Name: Configured Path
-    # Syntax      : configured_path(section, key, required=True)
+    # Syntax      : configured_path(key, required=True)
     # Description : Normalize a remote POSIX path, including the optional client workdir.
-    # Parameters  : section, key, required
+    # Parameters  : key, required
     # Return Value: Function result
-    value = section.get(key, "").strip()
+    value = device_setting(key)
     if not value and not required:
         return ""
     if not value:
@@ -189,16 +193,16 @@ def in_network(prefix, network):
         return False
 
 
-def read_prefix_metrics(library, section, when, step=1):
+def read_prefix_metrics(library, when, step=1):
     # Function Name: Read Prefix Metrics
-    # Syntax      : read_prefix_metrics(library, section, when, step=1)
+    # Syntax      : read_prefix_metrics(library, when, step=1)
     # Description : Read and report delegated prefix metrics, returning the next step number.
-    # Parameters  : library, section, when, step
+    # Parameters  : library, when, step
     # Return Value: ing the next step number
     parameters = (
-        ("prefix", configured(section, "DHCPV6_PD_PREFIX_PARAM")),
-        ("preferred lifetime", configured(section, "DHCPV6_PD_PREFERRED_LIFETIME_PARAM")),
-        ("valid lifetime", configured(section, "DHCPV6_PD_VALID_LIFETIME_PARAM")),
+        ("prefix", configured("DHCPV6_PD_PREFIX_PARAM")),
+        ("preferred lifetime", configured("DHCPV6_PD_PREFERRED_LIFETIME_PARAM")),
+        ("valid lifetime", configured("DHCPV6_PD_VALID_LIFETIME_PARAM")),
     )
     values = {}
     all_reads_ok = True
@@ -227,60 +231,29 @@ def read_prefix_metrics(library, section, when, step=1):
     return values["valid"], values, step
 
 
-def load_device_config(library):
-    # Function Name: Load Device Configuration
-    # Syntax      : load_device_config(library)
-    # Description : Loads the active TDK device configuration for DHCPv6 tests.
-    # Parameters  : library - configured TDK scripting library object
-    # Return Value: parsed per-device configuration mapping
-    global device_config, active_device_name
-    active_device_name = None
-    device_config = {}
-    details = library.getDeviceDetails()
-    device_name = details.get("devicename")
-    if not device_name:
-        raise ValueError("TDK device name is unavailable")
-    config_path = os.path.join(
-        os.path.dirname(os.path.realpath(tdkbE2EUtility.__file__)),
-        "tdkbDeviceConfig",
-        device_name + ".config",
-    )
-    config = configparser.ConfigParser()
-    if not config.read(config_path):
-        raise ValueError("Unable to read active device configuration: " + config_path)
-    section_name = device_name + ".config"
-    if not config.has_section(section_name):
-        raise ValueError("Active device configuration section is missing")
-    device_config = {
-        key.upper(): value.strip() for key, value in config[section_name].items()
-    }
-    active_device_name = device_name
-    return device_config
-
-
-def configured(section, key):
+def configured(key):
     # Function Name: Read Required Configuration
-    # Syntax      : configured(section, key)
-    # Description : Returns a populated configuration value.
-    # Parameters  : section - active device configuration; key - option name
+    # Syntax      : configured(key)
+    # Description : Returns a populated value from the parsed device configuration.
+    # Parameters  : key - option name
     # Return Value: configured value or raises ValueError
-    value = section.get(key, "").strip()
+    value = device_setting(key)
     if not value:
         raise ValueError("Configure " + key + " in the active TDK device config")
     return value
 
 
-def capture_paths(section, test_name, *sources):
+def capture_paths(test_name, *sources):
     # Function Name: Build Runtime Capture Paths
-    # Syntax      : capture_paths(section, test_name, *sources)
+    # Syntax      : capture_paths(test_name, *sources)
     # Description : Derives unique capture, PID, log, and Packet Analyzer paths from device config.
-    # Parameters  : Active device config and current test-case name
+    # Parameters  : Current test-case name and capture sources
     # Return Value: Mapping of capture source to its runtime paths
     test_id = re.sub(r"[^A-Za-z0-9_-]", "_", test_name).strip("_")
     if not test_id:
         raise ValueError("A valid test name is required to build capture paths")
     run_id = uuid.uuid4().hex
-    analyzer_dir = configured(section, "PACKET_ANALYZER_PCAP_DIR")
+    analyzer_dir = configured("PACKET_ANALYZER_PCAP_DIR")
     source_configs = {
         "SIMULATOR": "SIMULATOR_PCAP_PATH",
         "DUT": "DUT_PCAP_PATH",
@@ -294,7 +267,7 @@ def capture_paths(section, test_name, *sources):
         if source not in source_configs:
             raise ValueError("Unsupported capture source: " + source)
         config_key = source_configs[source]
-        configured_path = configured(section, config_key)
+        configured_path = configured(config_key)
         base, extension = posixpath.splitext(configured_path)
         if extension.lower() != ".pcap":
             raise ValueError(config_key + " must specify a .pcap file")
@@ -345,7 +318,7 @@ def ssh_device_name(host):
         name for key, name in (
             ("SIMULATOR_IP", "SIMULATOR"),
             ("PACKET_ANALYZER_IP", "PCAP ANALYZER"),
-        ) if device_config.get(key) == host
+        ) if device_setting(key) == host
     ]
     return " / ".join(names) or "SSH"
 
@@ -380,7 +353,7 @@ def connect_ssh_device(host, username, password, port):
         name for key, name in (
             ("SIMULATOR_IP", "Simulator"),
             ("PACKET_ANALYZER_IP", "PCAP Analyzer"),
-        ) if device_config.get(key) == host
+        ) if device_setting(key) == host
     ]
     device_name = " / ".join(device_names) or "SSH device"
     destination = f"{device_name} [{username}@{host}:{port}]"
@@ -400,17 +373,17 @@ def connect_ssh_device(host, username, password, port):
     return session
 
 
-def connect_simulator(section):
+def connect_simulator():
     # Function Name: Connect Simulator
-    # Syntax      : connect_simulator(section)
-    # Description : Connect with the locally parsed Simulator credentials and SSH port.
-    # Parameters  : section
+    # Syntax      : connect_simulator()
+    # Description : Connect with the parsed Simulator credentials and SSH port.
+    # Parameters  : None
     # Return Value: Function result
     return connect_ssh_device(
-        configured(section, "SIMULATOR_IP"),
-        configured(section, "SIMULATOR_USERNAME"),
-        section.get("SIMULATOR_PASSWORD", ""),
-        configured_integer(section, "SIMULATOR_SSH_PORT", maximum=65535),
+        configured("SIMULATOR_IP"),
+        configured("SIMULATOR_USERNAME"),
+        device_setting("SIMULATOR_PASSWORD"),
+        configured_integer("SIMULATOR_SSH_PORT", maximum=65535),
     )
 
 
@@ -718,57 +691,58 @@ def cleanup_client_capture(paths, source="LAN"):
     )
 
 
-def analyzer_connection(section):
+def analyzer_connection():
     # Function Name: Packet Analyzer Connection
-    # Syntax      : analyzer_connection(section)
+    # Syntax      : analyzer_connection()
     # Description : Returns the configured Packet Analyzer SSH connection values.
-    # Parameters  : Active config section
+    # Parameters  : None
     # Return Value: (host, username, password, port)
     return (
-        configured(section, "PACKET_ANALYZER_IP"),
-        configured(section, "PACKET_ANALYZER_USERNAME"),
-        section.get("PACKET_ANALYZER_PASSWORD", ""),
-        configured(section, "PACKET_ANALYZER_SSH_PORT"),
+        configured("PACKET_ANALYZER_IP"),
+        configured("PACKET_ANALYZER_USERNAME"),
+        device_setting("PACKET_ANALYZER_PASSWORD"),
+        configured("PACKET_ANALYZER_SSH_PORT"),
     )
 
 
-def fetch_to_analyzer(section, source, remote_path, analyzer_path, source_ip=""):
+def fetch_to_analyzer(source, remote_path, analyzer_path, source_ip=""):
     # Function Name: Fetch Capture to Packet Analyzer
-    # Syntax      : fetch_to_analyzer(section, source, remote_path, analyzer_path, source_ip="")
+    # Syntax      : fetch_to_analyzer(source, remote_path, analyzer_path, source_ip="")
     # Description : Logs in to the Packet Analyzer and pulls one pcap from the capture source with scp.
-    # Parameters  : Active config, source (SIMULATOR/DUT/LAN/WLAN), source pcap path,
+    # Parameters  : source (SIMULATOR/DUT/LAN/WLAN), source pcap path,
     #               destination path on the Analyzer, optional runtime source IP
     # Return Value: (success, details)
     if source not in ("SIMULATOR", "DUT", "LAN", "WLAN"):
         return False, "Unsupported PCAP source: " + source
     if source == "DUT" and not source_ip:
         return False, "DUT PCAP retrieval requires the runtime LAN gateway IP"
-    host = source_ip or configured(section, source + "_IP")
-    username = configured(section, source + "_USERNAME")
-    password = section.get(source + "_PASSWORD", "")
-    port = section.get(source + "_SSH_PORT", "22").strip() or "22"
+    host = source_ip or configured(source + "_IP")
+    username = configured(source + "_USERNAME")
+    # The DUT login never prompts for a password, so no nested password is answered for it
+    password = None if source == "DUT" else device_setting(source + "_PASSWORD")
+    port = device_setting(source + "_SSH_PORT", "22")
     command = (
         f"scp -P {port} -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
         f" -o PubkeyAuthentication=no {username}@{host}:{remote_path}"
         f" {shlex.quote(analyzer_path)} && ls -l {shlex.quote(analyzer_path)}"
     )
-    ok, output = run_ssh_command(*analyzer_connection(section), command, inner_password=password)
+    ok, output = run_ssh_command(*analyzer_connection(), command, inner_password=password)
     log_action(f"FETCH {source} -> ANALYZER: {'SUCCESS' if ok else 'FAILURE'} ({output})")
     return ok, output
 
 
 def analyze_capture(
-    section, analyzer_path, mode, expected_prefix="", expected_pool="",
+    analyzer_path, mode, expected_prefix="", expected_pool="",
     forbid_release=False, require_rs=False, after_epoch=None,
     expected_router_lifetime=None, options=None, expected_sources=None,
     expected_target="",
 ):
     # Function Name: Analyze DHCPv6 Capture
-    # Syntax      : analyze_capture(section, analyzer_path, mode, expected_prefix="", expected_pool="")
+    # Syntax      : analyze_capture(analyzer_path, mode, expected_prefix="", expected_pool="")
     # Description : Decodes a pcap already on the Packet Analyzer with the installed analyzer tool.
-    # Parameters  : Analyzer config, path, mode, expectations, and optional DUT-clock cutoff
+    # Parameters  : Path, mode, expectations, and optional DUT-clock cutoff
     # Return Value: (success, JSON result)
-    tool_path = configured(section, "PACKET_ANALYZER_TOOL_LOCATION")
+    tool_path = configured("PACKET_ANALYZER_TOOL_LOCATION")
     command = f"python3 {shlex.quote(tool_path)} --pcap {shlex.quote(analyzer_path)} --mode {shlex.quote(mode)}"
     if expected_prefix:
         command += f" --expected-prefix {shlex.quote(expected_prefix)}"
@@ -790,12 +764,14 @@ def analyze_capture(
         "expected-router-lifetime": "--expected-router-lifetime",
         "max-ra-interval": "--max-ra-interval",
         "ra-router-lifetime": "--ra-router-lifetime",
+        "expected-managed": "--expected-managed",
+        "expected-other": "--expected-other",
     }
     for name, value in (options or {}).items():
         if name not in option_names:
             return False, "Unsupported Packet Analyzer option: " + name
         command += f" {option_names[name]} {shlex.quote(str(value))}"
-    ok, output = run_ssh_command(*analyzer_connection(section), command)
+    ok, output = run_ssh_command(*analyzer_connection(), command)
     # The analyzer exits non-zero when the check fails but still prints its JSON,
     # and the SSH echo of the long command can precede it, so parse the JSON line first.
     result_line = next(
@@ -1094,43 +1070,43 @@ def evaluate_outage_report(report):
     return all(passed for _, passed in checks), "\n".join(details)
 
 
-def cleanup_analyzer_capture(section, analyzer_path):
+def cleanup_analyzer_capture(analyzer_path):
     # Function Name: Remove Analyzer Capture
-    # Syntax      : cleanup_analyzer_capture(section, analyzer_path)
+    # Syntax      : cleanup_analyzer_capture(analyzer_path)
     # Description : Removes one DHCPv6 pcap from the Packet Analyzer.
-    # Parameters  : Active config section and pcap path on the Analyzer
+    # Parameters  : pcap path on the Analyzer
     # Return Value: (success, details)
     if not re.fullmatch(r"[A-Za-z0-9_.-]+\.pcap", posixpath.basename(analyzer_path)):
         return False, "Invalid Analyzer cleanup filename"
-    return run_ssh_command(*analyzer_connection(section), "rm -f -- " + shlex.quote(analyzer_path))
+    return run_ssh_command(*analyzer_connection(), "rm -f -- " + shlex.quote(analyzer_path))
 
 
-def cleanup_simulator_capture(section, pid_file, files, stop=False):
+def cleanup_simulator_capture(pid_file, files, stop=False):
     # Function Name: Clean Simulator Capture
-    # Syntax      : cleanup_simulator_capture(section, pid_file, files, stop=False)
+    # Syntax      : cleanup_simulator_capture(pid_file, files, stop=False)
     # Description : Optionally stops the Simulator capture, then removes its files.
-    # Parameters  : Active config section, pid file, files to remove, stop flag
+    # Parameters  : pid file, files to remove, stop flag
     # Return Value: True when every step succeeded
     all_ok = True
     if stop:
         print("Stopping the simulator packet capture.")
-        all_ok = run_simulator_command(section, "capture_stop", pid_file)[0] and all_ok
+        all_ok = run_simulator_command("capture_stop", pid_file)[0] and all_ok
     print("Cleaning up the packet capture files on the simulator.")
     for remote_path in files:
-        all_ok = run_simulator_command(section, "cleanup_file", remote_path)[0] and all_ok
+        all_ok = run_simulator_command("cleanup_file", remote_path)[0] and all_ok
     return all_ok
 
 
-def cleanup_analyzer_captures(section, *analyzer_paths):
+def cleanup_analyzer_captures(*analyzer_paths):
     # Function Name: Clean Analyzer Captures
-    # Syntax      : cleanup_analyzer_captures(section, *analyzer_paths)
+    # Syntax      : cleanup_analyzer_captures(*analyzer_paths)
     # Description : Prints one header and removes each pcap from the Packet Analyzer.
-    # Parameters  : Active config section and pcap paths on the Analyzer
+    # Parameters  : pcap paths on the Analyzer
     # Return Value: True when every removal succeeded
     print("Cleaning up the packet capture files on the analyzer.")
     all_ok = True
     for path in analyzer_paths:
-        all_ok = cleanup_analyzer_capture(section, path)[0] and all_ok
+        all_ok = cleanup_analyzer_capture(path)[0] and all_ok
     return all_ok
 
 
@@ -1144,9 +1120,20 @@ def dut_iana_address_command(interface):
     # Parameters  : interface
     # Return Value: Function result
     # Keep all usable addresses on one line for the sysutil output limit.
+    if not isinstance(interface, str):
+        raise ValueError("Interface must be a single interface name")
+    try:
+        interface_parts = shlex.split(interface)
+    except ValueError as error:
+        raise ValueError("Interface must be a single interface name") from error
+    if len(interface_parts) != 1:
+        raise ValueError("Interface must be a single interface name")
+    interface = interface_parts[0]
     return (
-        f"ip -6 -o addr show dev {shlex.quote(interface)} scope global"
-        " | awk '!/tentative|dadfailed/{printf \"%s \",$4}'"
+        f"addresses=$(ip -6 -o addr show dev {shlex.quote(interface)} "
+        "scope global 2>&1) || { printf '%s\\n' \"$addresses\"; exit 1; }; "
+        "printf '%s\\n' \"$addresses\" "
+        "| awk '!/tentative|dadfailed/{printf \"%s \",$4}'"
     )
 
 
@@ -1228,21 +1215,21 @@ def dut_capture_cleanup_command(pcap):
     return f"rm -f {pcap} && echo CLEANED"
 
 
-def run_testbed_script(section, source, operation, *arguments):
+def run_testbed_script(source, operation, *arguments):
     # Function Name: Run Testbed Script
-    # Syntax      : run_testbed_script(section, source, operation, *arguments)
+    # Syntax      : run_testbed_script(source, operation, *arguments)
     # Description : Invoke a script already installed on the selected testbed device.
-    # Parameters  : section, source, operation, *arguments
+    # Parameters  : source, operation, *arguments
     # Return Value: Function result
     if source in ("LAN", "WLAN"):
         return run_client_operation(operation, *arguments, source=source, sudo=True)
     if source != "SIMULATOR":
         raise ValueError("Unsupported testbed script source: " + source)
-    host = configured(section, "SIMULATOR_IP")
-    username = configured(section, "SIMULATOR_USERNAME")
-    password = section.get("SIMULATOR_PASSWORD", "")
-    port = configured_integer(section, "SIMULATOR_SSH_PORT", maximum=65535)
-    script_path = configured(section, "SIMULATOR_SCRIPT_LOCATION")
+    host = configured("SIMULATOR_IP")
+    username = configured("SIMULATOR_USERNAME")
+    password = device_setting("SIMULATOR_PASSWORD")
+    port = configured_integer("SIMULATOR_SSH_PORT", maximum=65535)
+    script_path = configured("SIMULATOR_SCRIPT_LOCATION")
     command = "sh " + shlex.quote(script_path) + " " + shlex.quote(operation)
     command += "".join(" " + shlex.quote(str(value)) for value in arguments)
     return run_ssh_command(host, username, password, port, command, script_output=True)
@@ -1277,13 +1264,13 @@ def run_client_operation(operation, *arguments, source="LAN", sudo=False):
     return ok, output, 0 if ok else 1
 
 
-def run_simulator_command(section, operation, *arguments):
+def run_simulator_command(operation, *arguments):
     # Function Name: Run Simulator Operation
-    # Syntax      : run_simulator_command(section, operation, *arguments)
+    # Syntax      : run_simulator_command(operation, *arguments)
     # Description : Invokes the pre-installed restricted Simulator wrapper.
-    # Parameters  : Active config section, allowed wrapper operation and arguments
+    # Parameters  : allowed wrapper operation and arguments
     # Return Value: (success, output)
-    return run_testbed_script(section, "SIMULATOR", operation, *arguments)
+    return run_testbed_script("SIMULATOR", operation, *arguments)
 
 
 def validate_slaac_state(address_output, route_output, ra_result, delegated_prefix):

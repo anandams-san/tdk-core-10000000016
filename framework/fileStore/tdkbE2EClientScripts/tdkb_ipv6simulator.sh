@@ -130,6 +130,21 @@ radvd_profile()
     echo "OUTPUT:SUCCESS"
 }
 
+# Match the pool directive within its Dibbler class or pd-class block.
+pool_in_block()
+{
+    sudo awk -v kind="$2" -v want="$3" -v directive="$4" '
+        { sub(/[#;].*/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
+        !inblk && $1 == kind && $0 ~ /\{/ { inblk = 1; depth = 0 }
+        inblk {
+            if ($1 == directive && $2 == want) ok = 1
+            depth += gsub(/\{/, "{") - gsub(/\}/, "}")
+            if (depth <= 0) inblk = 0
+        }
+        END { exit ok ? 0 : 1 }
+    ' "$1"
+}
+
 service_config()
 {
     config_file=$1
@@ -137,8 +152,8 @@ service_config()
     expected_pd=$3
     sudo test -r "$config_file" || fail "Dibbler configuration is not readable"
     sudo pgrep -x dibbler-server >/dev/null 2>&1 || fail "dibbler-server is not active"
-    sudo grep -F "$expected_iana" "$config_file" >/dev/null 2>&1 || fail "Configured IA_NA pool does not match"
-    sudo grep -F "$expected_pd" "$config_file" >/dev/null 2>&1 || fail "Configured IA_PD pool does not match"
+    pool_in_block "$config_file" class "$expected_iana" pool || fail "Configured IA_NA pool does not match"
+    pool_in_block "$config_file" pd-class "$expected_pd" pd-pool || fail "Configured IA_PD pool does not match"
     echo "DETAIL:dibbler-server active; configured IA_NA and IA_PD pools found"
     echo "OUTPUT:SUCCESS"
 }

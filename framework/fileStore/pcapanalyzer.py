@@ -192,6 +192,7 @@ def analyze_ra(packets, expected_prefix, require_rs):
     pio_valid = bool(prefixes) and all(
         item["autonomous"] and item["on_link"]
         and item["valid_lifetime"] > 0 and item["preferred_lifetime"] > 0
+        and item["preferred_lifetime"] <= item["valid_lifetime"]
         and ipaddress.IPv6Network(item["prefix"], strict=False).prefixlen == 64
         for item in prefixes
     )
@@ -219,7 +220,7 @@ def analyze_ra(packets, expected_prefix, require_rs):
     }
 
 
-def analyze_ra_mo(packets):
+def analyze_ra_mo(packets, expected_managed=None, expected_other=None):
     advertisements = [packet for packet in packets if ICMPv6ND_RA in packet]
     flags = [
         {
@@ -228,14 +229,24 @@ def analyze_ra_mo(packets):
         }
         for packet in advertisements
     ]
-    return {
+    # Without expectations, an RA's mere presence says nothing about M/O flags.
+    verifiable = expected_managed is not None or expected_other is not None
+    passed = bool(advertisements) and verifiable
+    if expected_managed is not None:
+        passed = passed and all(item["managed"] is expected_managed for item in flags)
+    if expected_other is not None:
+        passed = passed and all(item["other"] is expected_other for item in flags)
+    result = {
         "mode": "ra_mo",
-        "passed": bool(advertisements),
+        "passed": passed,
         "advertisements": len(advertisements),
         "flags": flags,
         "managed": flags[0]["managed"] if flags else None,
         "other": flags[0]["other"] if flags else None,
     }
+    if not verifiable:
+        result["error"] = "ra_mo requires expected_managed and/or expected_other"
+    return result
 
 
 def analyze_ra_pio(packets):
@@ -449,14 +460,14 @@ def analyze_packets(
     packets, mode, expected_prefix="", expected_pool="", require_rs=False,
     forbid_release=False, after_epoch=None, expected_router_lifetime=None,
     max_ra_interval=None, ra_router_lifetime=None, expected_sources=None,
-    expected_target="",
+    expected_target="", expected_managed=None, expected_other=None,
 ):
     """Analyze decoded packets with the same result shape used by the CLI."""
     packets = filter_packets_after_epoch(packets, after_epoch)
     if mode == "ra":
         return analyze_ra(packets, expected_prefix, require_rs)
     if mode == "ra_mo":
-        return analyze_ra_mo(packets)
+        return analyze_ra_mo(packets, expected_managed, expected_other)
     if mode == "ra_pio":
         return analyze_ra_pio(packets)
     if mode == "icmp6_echo":
@@ -503,6 +514,8 @@ def main():
     parser.add_argument("--ra-router-lifetime", type=float)
     parser.add_argument("--expected-source", action="append", default=[])
     parser.add_argument("--expected-target", default="")
+    parser.add_argument("--expected-managed", choices=("true", "false"))
+    parser.add_argument("--expected-other", choices=("true", "false"))
     parser.add_argument(
         "--after-epoch", type=float, default=None,
         help="Analyze only packets captured at or after this epoch timestamp",
@@ -528,6 +541,14 @@ def main():
             ra_router_lifetime=arguments.ra_router_lifetime,
             expected_sources=arguments.expected_source,
             expected_target=arguments.expected_target,
+            expected_managed=(
+                None if arguments.expected_managed is None
+                else arguments.expected_managed == "true"
+            ),
+            expected_other=(
+                None if arguments.expected_other is None
+                else arguments.expected_other == "true"
+            ),
         )
         print(json.dumps(result, sort_keys=True))
         return 0 if result["passed"] else 1

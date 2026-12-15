@@ -34,25 +34,6 @@ from tdkutility import (
 )
 
 
-def device_setting(key, default=""):
-    # Function Name: Device Setting
-    # Syntax      : device_setting(key, default="")
-    # Description : Reads a value parsed by tdkbE2EUtility.parseDeviceConfig(), which the test must call first.
-    # Parameters  : key - device config option name; default - value when unset
-    # Return Value: stripped configured value or default
-    value = getattr(tdkbE2EUtility, key.lower(), "")
-    return str(value).strip() if value not in (None, "") else default
-
-
-def log_action(text):
-    # Function Name: Log Action
-    # Syntax      : log_action(text)
-    # Description : Print an action log immediately without buffering it across test steps.
-    # Parameters  : text
-    # Return Value: Function result
-    print(text, flush=True)
-
-
 def script_output_text(output):
     # Function Name: Script Output Text
     # Syntax      : script_output_text(output)
@@ -70,13 +51,21 @@ def script_output_text(output):
     return "\n".join(lines), marker_failed
 
 
-def configured_integer(key, default=None, minimum=1, maximum=None):
+def require_dhcpv6_testbed_enabled():
+    if tdkbE2EUtility.dhcpv6_testbed_enable != "True":
+        raise RuntimeError(
+            "DHCPv6 testbed is disabled"
+        )
+
+
+def configured_integer(key, minimum=1, maximum=None):
     # Function Name: Configured Integer
-    # Syntax      : configured_integer(key, default=None, minimum=1, maximum=None)
+    # Syntax      : configured_integer(key, minimum=1, maximum=None)
     # Description : Read a bounded integer from the parsed device configuration.
-    # Parameters  : key, default, minimum, maximum
+    # Parameters  : key, minimum, maximum
     # Return Value: Function result
-    value = device_setting(key, str(default) if default is not None else "")
+    value = getattr(tdkbE2EUtility, key.lower(), "")
+    value = str(value).strip() if value not in (None, "") else ""
     if not value:
         raise ValueError("Configure " + key + " in the active TDK device config")
     try:
@@ -88,36 +77,20 @@ def configured_integer(key, default=None, minimum=1, maximum=None):
     return number
 
 
-def configured_path(key, required=True):
-    # Function Name: Configured Path
-    # Syntax      : configured_path(key, required=True)
-    # Description : Normalize a remote POSIX path, including the optional client workdir.
-    # Parameters  : key, required
-    # Return Value: Function result
-    value = device_setting(key)
-    if not value and not required:
-        return ""
-    if not value:
-        raise ValueError("Configure " + key + " in the active TDK device config")
-    if not value.startswith("/") or any(char in value for char in ("\0", "\r", "\n")):
-        raise ValueError(f"Invalid {key}: expected an absolute remote POSIX path")
-    return posixpath.normpath(value)
-
-
 def run_dut_command(library, command, description=None):
     # Function Name: Run Dut Command
     # Syntax      : run_dut_command(library, command, description=None)
     # Description : Execute a DUT sysutil primitive, retaining its step for result reporting.
     # Parameters  : library, command, description
     # Return Value: Function result
-    log_action(f"COMMAND [DUT]: {command}")
+    print(f"COMMAND [DUT]: {command}", flush=True)
     if description is None:
         step_obj = library.createTestStep("ExecuteCmd")
     else:
         step_obj = library.createTestStep("ExecuteCmd", description)
 
     result, details = doSysutilExecuteCommand(step_obj, command)
-    log_action(f"OUTPUT [{result}]: {details}")
+    print(f"OUTPUT [{result}]: {details}", flush=True)
     return step_obj, result, details
 
 
@@ -139,9 +112,9 @@ def get_tr181_value(step_obj, parameter):
     # Description : Read a TR-181 value using the framework utility and log its result.
     # Parameters  : step_obj, parameter
     # Return Value: Function result
-    log_action(f"TR181 GET: {parameter}")
+    print(f"TR181 GET: {parameter}", flush=True)
     result, value = getTR181Value(step_obj, parameter)
-    log_action(f"TR181 GET OUTPUT [{result}]: {value}")
+    print(f"TR181 GET OUTPUT [{result}]: {value}", flush=True)
     return result, value
 
 
@@ -151,9 +124,9 @@ def set_tr181_value(step_obj, parameter, value, value_type):
     # Description : Set a TR-181 value using the framework utility and log its result.
     # Parameters  : step_obj, parameter, value, value_type
     # Return Value: Function result
-    log_action(f"TR181 SET: {parameter} = {value} ({value_type})")
+    print(f"TR181 SET: {parameter} = {value} ({value_type})", flush=True)
     result, details = setTR181Value(step_obj, parameter, value, value_type)
-    log_action(f"TR181 SET OUTPUT [{result}]: {details}")
+    print(f"TR181 SET OUTPUT [{result}]: {details}", flush=True)
     return result, details
 
 
@@ -237,7 +210,8 @@ def configured(key):
     # Description : Returns a populated value from the parsed device configuration.
     # Parameters  : key - option name
     # Return Value: configured value or raises ValueError
-    value = device_setting(key)
+    value = getattr(tdkbE2EUtility, key.lower(), "")
+    value = str(value).strip() if value not in (None, "") else ""
     if not value:
         raise ValueError("Configure " + key + " in the active TDK device config")
     return value
@@ -314,12 +288,15 @@ def ssh_device_name(host):
     # Description : Identify the configured device receiving an SSH command.
     # Parameters  : host
     # Return Value: Function result
-    names = [
-        name for key, name in (
-            ("SIMULATOR_IP", "SIMULATOR"),
-            ("PACKET_ANALYZER_IP", "PCAP ANALYZER"),
-        ) if device_setting(key) == host
-    ]
+    names = []
+    for key, name in (
+        ("SIMULATOR_IP", "SIMULATOR"),
+        ("PACKET_ANALYZER_IP", "PCAP ANALYZER"),
+    ):
+        value = getattr(tdkbE2EUtility, key.lower(), "")
+        value = str(value).strip() if value not in (None, "") else ""
+        if value == host:
+            names.append(name)
     return " / ".join(names) or "SSH"
 
 
@@ -331,7 +308,7 @@ def run_ssh_command(host, username, password, port, command, inner_password=None
     #               script_output hides the testbed script's OUTPUT:/DETAIL: markers when printing.
     # Parameters  : Connection values, remote shell command, optional nested password
     # Return Value: (success, output)
-    log_action(f"COMMAND [{ssh_device_name(host)} {username}@{host}:{port}]: {command}")
+    print(f"COMMAND [{ssh_device_name(host)} {username}@{host}:{port}]: {command}", flush=True)
     ok, output = _ssh_exec(host, username, password, port, command, inner_password)
     output = clean_ssh_output(output)
     shown, shown_ok = output, ok
@@ -339,7 +316,7 @@ def run_ssh_command(host, username, password, port, command, inner_password=None
         shown, marker_failed = script_output_text(output)
         shown_ok = ok and not marker_failed
     label = "SUCCESS" if shown_ok else "FAILURE"
-    log_action(f"OUTPUT [{label}]:\n{shown}" if shown else f"OUTPUT [{label}]: (no output)")
+    print(f"OUTPUT [{label}]:\n{shown}" if shown else f"OUTPUT [{label}]: (no output)", flush=True)
     return (shown_ok, shown) if script_output else (ok, output)
 
 
@@ -349,12 +326,15 @@ def connect_ssh_device(host, username, password, port):
     # Description : Open a managed non-client SSH connection; callers must disconnect it.
     # Parameters  : host, username, password, port
     # Return Value: Function result
-    device_names = [
-        name for key, name in (
-            ("SIMULATOR_IP", "Simulator"),
-            ("PACKET_ANALYZER_IP", "PCAP Analyzer"),
-        ) if device_setting(key) == host
-    ]
+    device_names = []
+    for key, name in (
+        ("SIMULATOR_IP", "Simulator"),
+        ("PACKET_ANALYZER_IP", "PCAP Analyzer"),
+    ):
+        value = getattr(tdkbE2EUtility, key.lower(), "")
+        value = str(value).strip() if value not in (None, "") else ""
+        if value == host:
+            device_names.append(name)
     device_name = " / ".join(device_names) or "SSH device"
     destination = f"{device_name} [{username}@{host}:{port}]"
     session = pxssh.pxssh(options={
@@ -366,10 +346,10 @@ def connect_ssh_device(host, username, password, port):
         if not session.login(host, username, password or None, port=int(port), login_timeout=30):
             raise pxssh.ExceptionPxssh("SSH login did not establish a session")
     except (pxssh.ExceptionPxssh, pexpect.TIMEOUT, pexpect.EOF, ValueError) as error:
-        log_action(f"SSH: Connection failed to {destination}: {error}")
+        print(f"SSH: Connection failed to {destination}: {error}", flush=True)
         session.close()
         raise
-    log_action(f"SSH: Connected to {destination}")
+    print(f"SSH: Connected to {destination}", flush=True)
     return session
 
 
@@ -382,7 +362,7 @@ def connect_simulator():
     return connect_ssh_device(
         configured("SIMULATOR_IP"),
         configured("SIMULATOR_USERNAME"),
-        device_setting("SIMULATOR_PASSWORD"),
+        configured("SIMULATOR_PASSWORD"),
         configured_integer("SIMULATOR_SSH_PORT", maximum=65535),
     )
 
@@ -548,7 +528,7 @@ def client_router_solicit(interface, source="LAN", retries=1):
     for _ in range(retries):
         if result[0] or not result[1].startswith("TIMEOUT"):
             break
-        log_action(f"Router Solicitation on {interface} timed out; retrying")
+        print(f"Router Solicitation on {interface} timed out; retrying", flush=True)
         result = run_client_operation("ipv6_router_solicit", interface, source=source, sudo=False)
     return result
 
@@ -700,7 +680,7 @@ def analyzer_connection():
     return (
         configured("PACKET_ANALYZER_IP"),
         configured("PACKET_ANALYZER_USERNAME"),
-        device_setting("PACKET_ANALYZER_PASSWORD"),
+        configured("PACKET_ANALYZER_PASSWORD"),
         configured("PACKET_ANALYZER_SSH_PORT"),
     )
 
@@ -719,15 +699,15 @@ def fetch_to_analyzer(source, remote_path, analyzer_path, source_ip=""):
     host = source_ip or configured(source + "_IP")
     username = configured(source + "_USERNAME")
     # The DUT login never prompts for a password, so no nested password is answered for it
-    password = None if source == "DUT" else device_setting(source + "_PASSWORD")
-    port = device_setting(source + "_SSH_PORT", "22")
+    password = None if source == "DUT" else configured(source + "_PASSWORD")
+    port = configured(source + "_SSH_PORT")
     command = (
         f"scp -P {port} -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
         f" -o PubkeyAuthentication=no {username}@{host}:{remote_path}"
         f" {shlex.quote(analyzer_path)} && ls -l {shlex.quote(analyzer_path)}"
     )
     ok, output = run_ssh_command(*analyzer_connection(), command, inner_password=password)
-    log_action(f"FETCH {source} -> ANALYZER: {'SUCCESS' if ok else 'FAILURE'} ({output})")
+    print(f"FETCH {source} -> ANALYZER: {'SUCCESS' if ok else 'FAILURE'} ({output})", flush=True)
     return ok, output
 
 
@@ -974,6 +954,179 @@ def parse_analyzer_report(report):
     if not isinstance(analysis, dict):
         raise ValueError(f"Analyzer did not return a JSON object: {report}")
     return analysis
+
+
+def summarize_capture_result(report):
+    try:
+        analysis = parse_analyzer_report(report)
+    except ValueError as error:
+        return "Analyzer report is unavailable: " + str(error)
+
+    mode = analysis.get("mode", "unknown")
+    if mode == "dad_and_no_ia_pd":
+        targets = analysis.get("dad_probe_targets")
+        defended = analysis.get("defended_targets")
+        ia_pd_present = analysis.get("ia_pd_present")
+        summary = [
+            f"Analyzer result: {'PASS' if analysis.get('passed') is True else 'FAIL'}",
+        ]
+        if isinstance(targets, list):
+            summary.append(
+                f"DAD Neighbor Solicitation check: "
+                f"{'PASS' if targets else 'FAIL'} "
+                f"({len(targets)} unique target(s) found)"
+            )
+            if targets:
+                summary.append(
+                    "DAD target addresses: "
+                    + ", ".join(str(target) for target in targets)
+                )
+        else:
+            summary.append("DAD Neighbor Solicitation check: UNKNOWN (targets not reported)")
+        if isinstance(defended, list):
+            summary.append(
+                "Neighbor Advertisement defense check: "
+                + (
+                    "FAIL (probed targets defended: "
+                    + ", ".join(str(target) for target in defended)
+                    + ")"
+                    if defended
+                    else "PASS (no probed target was defended)"
+                )
+            )
+        else:
+            summary.append("Neighbor Advertisement defense check: UNKNOWN (targets not reported)")
+        if ia_pd_present is False:
+            summary.append("IA_PD option check: PASS (option absent)")
+        elif ia_pd_present is True:
+            summary.append("IA_PD option check: FAIL (option present)")
+        else:
+            summary.append("IA_PD option check: UNKNOWN (result not reported)")
+        if "error" in analysis:
+            summary.append("Analyzer error: " + str(analysis["error"]))
+        return "\n".join(summary)
+
+    def readable_value(key, value):
+        if isinstance(value, bool):
+            return "yes" if value else "no"
+        if value is None:
+            return "not reported"
+        if key == "message_types" and isinstance(value, list):
+            names = {
+                1: "Solicit", 2: "Advertise", 3: "Request", 4: "Confirm",
+                5: "Renew", 6: "Rebind", 7: "Reply", 8: "Release",
+                9: "Decline", 10: "Reconfigure", 11: "Information-Request",
+                12: "Relay-Forward", 13: "Relay-Reply",
+            }
+            return " -> ".join(
+                names.get(message_type, f"unknown type {message_type}")
+                for message_type in value
+            ) if value else "none"
+        if key == "lifetimes" and isinstance(value, list):
+            if not value:
+                return "none reported"
+            if all(
+                isinstance(item, (list, tuple)) and len(item) == 2
+                for item in value
+            ):
+                return "; ".join(
+                    f"preferred={item[0]}s, valid={item[1]}s"
+                    for item in value
+                )
+        if isinstance(value, dict):
+            return ", ".join(
+                f"{name}={readable_value(name, item)}"
+                for name, item in value.items()
+            )
+        if isinstance(value, list):
+            if not value:
+                return "none"
+            if all(isinstance(item, dict) for item in value):
+                return "\n" + "\n".join(
+                    f"  {index}. {readable_value(key, item)}"
+                    for index, item in enumerate(value, 1)
+                )
+            return ", ".join(readable_value(key, item) for item in value)
+        return str(value)
+
+    fields = {
+        "ra": (
+            ("advertisements", "RA count"),
+            ("solicitations", "RS count"),
+            ("prefixes", "captured PIOs"),
+            ("expected_prefix_match", "expected prefix match"),
+            ("router_lifetimes", "router lifetimes"),
+            ("router_lifetime_valid", "router lifetimes valid"),
+            ("rs_present", "RS present"),
+        ),
+        "ra_mo": (
+            ("advertisements", "RA count"),
+            ("flags", "M/O flags per RA"),
+        ),
+        "ra_pio": (
+            ("advertisements", "RA count"),
+            ("prefixes", "captured PIOs"),
+            ("usable_prefixes", "usable PIOs"),
+        ),
+        "wan_ra_profile": (
+            ("advertisements", "RA count"),
+            ("managed_and_other_flags", "M/O flags valid"),
+            ("router_lifetimes", "router lifetimes"),
+            ("router_lifetime_valid", "router lifetime valid"),
+            ("router_sources_valid", "router sources valid"),
+            ("prefixes", "captured PIOs"),
+            ("prefix_valid", "PIO profile valid"),
+        ),
+        "dad_and_no_ia_pd": (
+            ("dad_probe_targets", "DAD probe targets"),
+            ("defended_targets", "defended targets"),
+            ("ia_pd_present", "IA_PD present"),
+        ),
+        "unsolicited_ra_interval": (
+            ("unsolicited_advertisements", "unsolicited RA count"),
+            ("router_solicitations", "RS count"),
+            ("intervals", "observed RA intervals in seconds"),
+            ("max_interval", "configured maximum interval"),
+            ("interval_bounds_valid", "interval bounds valid"),
+            ("ra_lifetimes", "router lifetimes"),
+            ("ra_lifetimes_valid", "router lifetimes valid"),
+        ),
+        "dhcp_iana": (
+            ("message_types", "DHCPv6 message types"),
+            ("exchange_present", "complete exchange"),
+            ("request_has_ia", "IA_NA requested"),
+            ("addresses_or_prefixes", "IA_NA addresses"),
+            ("lifetimes", "preferred/valid lifetimes"),
+            ("expected_network_match", "expected pool match"),
+            ("positive_lifetimes", "lifetimes positive"),
+        ),
+        "dhcp_pd": (
+            ("message_types", "DHCPv6 message types"),
+            ("exchange_present", "complete exchange"),
+            ("request_has_ia", "IA_PD requested"),
+            ("addresses_or_prefixes", "delegated prefixes"),
+            ("lifetimes", "preferred/valid lifetimes"),
+            ("expected_network_match", "expected pool match"),
+            ("positive_lifetimes", "lifetimes positive"),
+            ("release_check_required", "Release absence check required"),
+            ("release_absent", "Release absent"),
+        ),
+        "dhcp_server_outage": (
+            ("message_types", "DHCPv6 message types"),
+            ("solicit_count", "Solicit count"),
+            ("no_advertise_or_reply", "no Advertise or Reply"),
+        ),
+    }
+    summary = [
+        f"Analyzer result: {'PASS' if analysis.get('passed') is True else 'FAIL'}",
+        f"Analysis mode: {mode}",
+    ]
+    for key, label in fields.get(mode, ()):
+        if key in analysis:
+            summary.append(f"{label}: {readable_value(key, analysis[key])}")
+    if "error" in analysis:
+        summary.append("Analyzer error: " + str(analysis["error"]))
+    return "\n".join(summary)
 
 
 def format_capture_checks(analysis, checks, label="Prefixes"):
@@ -1227,7 +1380,7 @@ def run_testbed_script(source, operation, *arguments):
         raise ValueError("Unsupported testbed script source: " + source)
     host = configured("SIMULATOR_IP")
     username = configured("SIMULATOR_USERNAME")
-    password = device_setting("SIMULATOR_PASSWORD")
+    password = configured("SIMULATOR_PASSWORD")
     port = configured_integer("SIMULATOR_SSH_PORT", maximum=65535)
     script_path = configured("SIMULATOR_SCRIPT_LOCATION")
     command = "sh " + shlex.quote(script_path) + " " + shlex.quote(operation)
@@ -1259,8 +1412,8 @@ def run_client_operation(operation, *arguments, source="LAN", sudo=False):
         output = output[len("FAILURE:"):].strip() or "FAILURE"
     if operation.startswith("capture_"):
         label = "SUCCESS" if ok else "FAILURE"
-        log_action(f"COMMAND [{source}]: {command}")
-        log_action(f"OUTPUT [{label}]:\n{output}" if output else f"OUTPUT [{label}]: (no output)")
+        print(f"COMMAND [{source}]: {command}", flush=True)
+        print(f"OUTPUT [{label}]:\n{output}" if output else f"OUTPUT [{label}]: (no output)", flush=True)
     return ok, output, 0 if ok else 1
 
 

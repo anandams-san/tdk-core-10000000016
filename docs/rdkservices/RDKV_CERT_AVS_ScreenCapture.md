@@ -146,7 +146,7 @@ Upload screen and check GUID in  uploadComplete Event
 
 ## Test Attributes
 
-**Supported Models** : Video_Accelerator, RPI-Client
+**Supported Models** : IPSTB, RPI-Client
 
 **Estimated duration** : 5 mins
 

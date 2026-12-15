@@ -529,7 +529,7 @@ _No plugin-level post-conditions defined_
 
 ## Test Attributes
 
-**Supported Models** : Video_Accelerator, RPI-Client
+**Supported Models** : IPSTB, RPI-Client
 
 **Estimated duration** : 30 mins
 

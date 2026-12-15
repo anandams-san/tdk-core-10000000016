@@ -948,7 +948,7 @@ Test wake method without state parameter
 
 ## Test Attributes
 
-**Supported Models** : Video_Accelerator, RPI-Client
+**Supported Models** : IPSTB, RPI-Client
 
 **Estimated duration** : 20 mins
 

@@ -1062,7 +1062,7 @@ Verify getPowerStateBeforeReboot returns a valid power state after reboot
 
 ## Test Attributes
 
-**Supported Models** : Video_Accelerator, RPI-Client
+**Supported Models** : IPSTB, RPI-Client
 
 **Estimated duration** : 10 mins
 

@@ -1329,7 +1329,7 @@ Verifies that a player can successfully stop and restart audio playback on the s
 
 ## Test Attributes
 
-**Supported Models** : Video_Accelerator, RPI-Client
+**Supported Models** : IPSTB, RPI-Client
 
 **Estimated duration** : 20 mins
 

@@ -2201,7 +2201,7 @@ Sets territory API with territory parameter omitted, only region provided
 
 ## Test Attributes
 
-**Supported Models** : Video_Accelerator, RPI-Client
+**Supported Models** : IPSTB, RPI-Client
 
 **Estimated duration** : 70 mins
 

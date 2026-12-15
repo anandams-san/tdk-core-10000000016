@@ -1147,7 +1147,7 @@ getNamespaceStorageLimit rejects special characters in scope
 
 ## Test Attributes
 
-**Supported Models** : Video_Accelerator, RPI-Client
+**Supported Models** : IPSTB, RPI-Client
 
 **Estimated duration** : 5 mins
 

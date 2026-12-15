@@ -489,7 +489,7 @@ SetAtmosOutput rejects invocation without the required enable parameter
 
 ## Test Attributes
 
-**Supported Models** : Video_Accelerator, RPI-Client
+**Supported Models** : IPSTB, RPI-Client
 
 **Estimated duration** : 5 mins
 

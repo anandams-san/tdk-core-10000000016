@@ -1016,7 +1016,7 @@ Checks whether the VNC server starts and stops correctly
 
 ## Test Attributes
 
-**Supported Models** : Video_Accelerator, RPI-Client
+**Supported Models** : IPSTB, RPI-Client
 
 **Estimated duration** : 20 mins
 

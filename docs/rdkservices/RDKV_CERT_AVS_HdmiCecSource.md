@@ -1199,7 +1199,7 @@ Validate by setting up empty Vendor ID
 
 ## Test Attributes
 
-**Supported Models** : Video_Accelerator, RPI-Client
+**Supported Models** : IPSTB, RPI-Client
 
 **Estimated duration** : 15 mins
 

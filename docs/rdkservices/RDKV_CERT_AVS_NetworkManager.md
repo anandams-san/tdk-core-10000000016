@@ -2339,7 +2339,7 @@ Check if the WiFiDisconnect method returns an error when the plugin is in a deac
 
 ## Test Attributes
 
-**Supported Models** : Video_Accelerator, RPI-Client
+**Supported Models** : IPSTB, RPI-Client
 
 **Estimated duration** : 20 mins
 

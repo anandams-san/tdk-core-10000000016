@@ -21,6 +21,26 @@ import time
 import tdkbE2EUtility
 from tdkutility import getTR181Value
 
+
+# Function Name : isValidMACAddress
+# Syntax      : isValidMACAddress(address)
+# Description : Checks whether a string is a syntactically valid MAC address (xx:xx:xx:xx:xx:xx format)
+# Parameters  : address - MAC address candidate string
+# Return Value: True if valid, False otherwise
+def isValidMACAddress(address):
+    try:
+        if not address or len(address) != 17:
+            return False
+        parts = address.split(':')
+        if len(parts) != 6:
+            return False
+        for part in parts:
+            int(part, 16)
+        return True
+    except (ValueError, AttributeError):
+        return False
+
+
 # Function Name : runClientCommand
 # Syntax      : runClientCommand(command)
 # Description : Runs a shell command in the active client session and reports its exit status
@@ -46,6 +66,11 @@ def readClientCommand(command):
     return output.strip()
 
 
+# Function Name : _runLanScript
+# Syntax      : _runLanScript(event, *arguments)
+# Description : Internal helper to execute a testbed script on the LAN interface
+# Parameters  : event - script event name; *arguments - arguments to pass to script
+# Return Value: Script output on success, or "FAILURE\n<error message>" on error
 def _runLanScript(event, *arguments):
     if getattr(tdkbE2EUtility, "lan_os_type", None) != "UBUNTU":
         return "FAILURE\nOnly UBUNTU platform supported"
@@ -62,44 +87,98 @@ def _runLanScript(event, *arguments):
     return output
 
 
+# Function Name : getLanConnectionProfile
+# Syntax      : getLanConnectionProfile(interface)
+# Description : Gets the active NetworkManager connection profile name for a LAN interface
+# Parameters  : interface - LAN interface name (e.g., 'eth0')
+# Return Value: Status code (0 for success) on first line, profile name on remaining lines
 def getLanConnectionProfile(interface):
-    return _runLanScript("nmcli_get_connection_profile", interface)
+    return _runLanScript("get_connection_profile", interface)
 
 
+# Function Name : getLanConnectionProfileDetails
+# Syntax      : getLanConnectionProfileDetails(interface, setting)
+# Description : Gets a specific setting from the active connection profile for a LAN interface
+# Parameters  : interface - LAN interface name
+#               setting - setting name (e.g., 'ipv4.addresses')
+# Return Value: Status code on first line, setting value on remaining lines
 def getLanConnectionProfileDetails(interface, setting):
     return _runLanScript(
-        "nmcli_get_connection_profile_setting", interface, setting)
+        "get_connection_profile_setting", interface, setting)
 
 
+# Function Name : getLanConnectionSettings
+# Syntax      : getLanConnectionSettings(interface, settings)
+# Description : Gets multiple settings from the active connection profile for a LAN interface
+# Parameters  : interface - LAN interface name
+#               settings - comma-separated setting names
+# Return Value: Status code on first line, setting values on remaining lines
 def getLanConnectionSettings(interface, settings):
     return _runLanScript(
-        "nmcli_get_connection_settings", interface, settings)
+        "get_connection_settings", interface, settings)
 
 
+# Function Name : getLanDhcpOptions
+# Syntax      : getLanDhcpOptions(interface)
+# Description : Gets DHCP options from the LAN interface
+# Parameters  : interface - LAN interface name
+# Return Value: Status code on first line, DHCP options on remaining lines
 def getLanDhcpOptions(interface):
-    return _runLanScript("nmcli_get_dhcp_options", interface)
+    return _runLanScript("get_dhcp_options", interface)
 
 
+# Function Name : modifyLanConnectionIPv4
+# Syntax      : modifyLanConnectionIPv4(interface, ipAddress, prefixLength, gateway, neverDefault=None)
+# Description : Modifies the LAN interface connection profile to use a static IPv4 address
+# Parameters  : interface - LAN interface name
+#               ipAddress - IPv4 to assign
+#               prefixLength - subnet prefix
+#               gateway - gateway IPv4
+#               neverDefault - optional flag to prevent default route
+# Return Value: Status code on first line; call activateLanConnection() to apply changes
 def modifyLanConnectionIPv4(interface, ipAddress, prefixLength, gateway, neverDefault=None):
     return _runLanScript(
-        "nmcli_set_manual_ipv4", interface, ipAddress, prefixLength, gateway,
+        "set_static_ipv4", interface, ipAddress, prefixLength, gateway,
         neverDefault or "")
 
 
+# Function Name : activateLanConnection
+# Syntax      : activateLanConnection(interface)
+# Description : Activates the NetworkManager connection profile for a LAN interface
+# Parameters  : interface - LAN interface name
+# Return Value: Status code on first line (0 for success)
 def activateLanConnection(interface):
-    return _runLanScript("nmcli_activate_connection", interface)
+    return _runLanScript("activate_connection", interface)
 
 
+# Function Name : restoreLanConnectionDhcp
+# Syntax      : restoreLanConnectionDhcp(interface, neverDefault=None)
+# Description : Restores the LAN interface connection profile to use DHCP instead of static IP
+# Parameters  : interface - LAN interface name
+#               neverDefault - optional flag
+# Return Value: Status code on first line; call activateLanConnection() to apply changes
 def restoreLanConnectionDhcp(interface, neverDefault=None):
     return _runLanScript(
-        "nmcli_restore_dhcp", interface, neverDefault or "")
+        "restore_dhcp_ipv4", interface, neverDefault or "")
 
 
+# Function Name : pingFromClientAddress
+# Syntax      : pingFromClientAddress(sourceAddress, destinationAddress)
+# Description : Pings a destination from a specific LAN client source address
+# Parameters  : sourceAddress - source IPv4
+#               destinationAddress - destination IPv4
+# Return Value: Status code on first line, ping output on remaining lines
 def pingFromClientAddress(sourceAddress, destinationAddress):
     return _runLanScript(
         "ping_from_source_ip", sourceAddress, destinationAddress)
 
 
+# Function Name : _runWlanScript
+# Syntax      : _runWlanScript(event, *arguments)
+# Description : Internal helper to execute a testbed script on the WLAN interface
+# Parameters  : event - script event name
+#               *arguments - arguments to pass to script
+# Return Value: Script output on success, or "FAILURE\n<error message>" on error
 def _runWlanScript(event, *arguments):
     if getattr(tdkbE2EUtility, "wlan_os_type", None) != "UBUNTU":
         return "FAILURE\nOnly UBUNTU platform supported"
@@ -116,39 +195,87 @@ def _runWlanScript(event, *arguments):
     return output
 
 
+# Function Name : getWlanConnectionProfile
+# Syntax      : getWlanConnectionProfile(interface)
+# Description : Gets the active NetworkManager connection profile name for a WLAN interface
+# Parameters  : interface - WLAN interface name (e.g., 'wlan0')
+# Return Value: Status code (0 for success) on first line, profile name on remaining lines
 def getWlanConnectionProfile(interface):
-    return _runWlanScript("nmcli_get_connection_profile", interface)
+    return _runWlanScript("get_connection_profile", interface)
 
 
+# Function Name : getWlanConnectionProfileDetails
+# Syntax      : getWlanConnectionProfileDetails(interface, setting)
+# Description : Gets a specific setting from the active connection profile for a WLAN interface
+# Parameters  : interface - WLAN interface name
+#               setting - setting name (e.g., 'ipv4.addresses')
+# Return Value: Status code on first line, setting value on remaining lines
 def getWlanConnectionProfileDetails(interface, setting):
     return _runWlanScript(
-        "nmcli_get_connection_profile_setting", interface, setting)
+        "get_connection_profile_setting", interface, setting)
 
 
+# Function Name : getWlanConnectionSettings
+# Syntax      : getWlanConnectionSettings(interface, settings)
+# Description : Gets multiple settings from the active connection profile for a WLAN interface
+# Parameters  : interface - WLAN interface name
+#               settings - comma-separated setting names
+# Return Value: Status code on first line, setting values on remaining lines
 def getWlanConnectionSettings(interface, settings):
     return _runWlanScript(
-        "nmcli_get_connection_settings", interface, settings)
+        "get_connection_settings", interface, settings)
 
 
+# Function Name : getWlanDhcpOptions
+# Syntax      : getWlanDhcpOptions(interface)
+# Description : Gets DHCP options from the WLAN interface
+# Parameters  : interface - WLAN interface name
+# Return Value: Status code on first line, DHCP options on remaining lines
 def getWlanDhcpOptions(interface):
-    return _runWlanScript("nmcli_get_dhcp_options", interface)
+    return _runWlanScript("get_dhcp_options", interface)
 
 
+# Function Name : modifyWlanConnectionIPv4
+# Syntax      : modifyWlanConnectionIPv4(interface, ipAddress, prefixLength, gateway, neverDefault=None)
+# Description : Modifies the WLAN interface connection profile to use a static IPv4 address
+# Parameters  : interface - WLAN interface name
+#               ipAddress - IPv4 to assign
+#               prefixLength - subnet prefix
+#               gateway - gateway IPv4
+#               neverDefault - optional flag to prevent default route
+# Return Value: Status code on first line; call activateWlanConnection() to apply changes
 def modifyWlanConnectionIPv4(interface, ipAddress, prefixLength, gateway, neverDefault=None):
     return _runWlanScript(
-        "nmcli_set_manual_ipv4", interface, ipAddress, prefixLength, gateway,
+        "set_static_ipv4", interface, ipAddress, prefixLength, gateway,
         neverDefault or "")
 
 
+# Function Name : activateWlanConnection
+# Syntax      : activateWlanConnection(interface)
+# Description : Activates the NetworkManager connection profile for a WLAN interface
+# Parameters  : interface - WLAN interface name
+# Return Value: Status code on first line (0 for success)
 def activateWlanConnection(interface):
-    return _runWlanScript("nmcli_activate_connection", interface)
+    return _runWlanScript("activate_connection", interface)
 
 
+# Function Name : restoreWlanConnectionDhcp
+# Syntax      : restoreWlanConnectionDhcp(interface, neverDefault=None)
+# Description : Restores the WLAN interface connection profile to use DHCP instead of static IP
+# Parameters  : interface - WLAN interface name
+#               neverDefault - optional flag
+# Return Value: Status code on first line; call activateWlanConnection() to apply changes
 def restoreWlanConnectionDhcp(interface, neverDefault=None):
     return _runWlanScript(
-        "nmcli_restore_dhcp", interface, neverDefault or "")
+        "restore_dhcp_ipv4", interface, neverDefault or "")
 
 
+# Function Name : pingWlanFromClientAddress
+# Syntax      : pingWlanFromClientAddress(sourceAddress, destinationAddress)
+# Description : Pings a destination from a specific WLAN client source address
+# Parameters  : sourceAddress - source IPv4
+#               destinationAddress - destination IPv4
+# Return Value: Status code on first line, ping output on remaining lines
 def pingWlanFromClientAddress(sourceAddress, destinationAddress):
     return _runWlanScript(
         "ping_from_source_ip", sourceAddress, destinationAddress)
@@ -244,22 +371,23 @@ def getHostFieldValue(tr181obj, hostIndex, fieldName):
 
 
 # Function Name : waitForHostActive
-# Syntax      : waitForHostActive(tr181obj, hostIndex, expectedState, timeoutSec)
-# Description : Polls Device.Hosts.Host.{i}.Active every 30 seconds until it equals the expected state
-# Parameters  : tr181obj - tdkbtr181 library object
-#               hostIndex - Host instance number
-#               expectedState - "true" or "false"
-#               timeoutSec - maximum wait in seconds
+# Syntax      : waitForHostActive(tr181obj, hostIndex, expectedState, timeoutSec, pollSec=10)
+# Description : Polls Device.Hosts.Host.{i}.Active every pollSec seconds until it equals the expected state
+# Parameters  : tr181obj - tdkbtr181 library object; hostIndex - Host instance number
+#               expectedState - "true" or "false"; timeoutSec - maximum wait in seconds
+#               pollSec - polling interval in seconds (default 10)
 # Return Value: True if the expected state was observed within the timeout, otherwise False
-def waitForHostActive(tr181obj, hostIndex, expectedState, timeoutSec):
+def waitForHostActive(tr181obj, hostIndex, expectedState, timeoutSec, pollSec=10):
+    if not hostIndex:
+        return False
     elapsed = 0
     while True:
         if getHostFieldValue(tr181obj, hostIndex, "Active").lower() == expectedState:
             return True
         if elapsed >= timeoutSec:
             return False
-        time.sleep(30)
-        elapsed = elapsed + 30
+        time.sleep(pollSec)
+        elapsed = elapsed + pollSec
 
 
 # Function Name : getHostIPv4Entries
@@ -321,15 +449,13 @@ def getDhcpScope(tr181obj):
 
 # Function Name : selectClientAddress
 # Syntax      : selectClientAddress(gateway, subnetMask, poolMin, poolMax, scope, excludeList)
-# Description : Selects a usable IPv4 address from the DUT LAN subnet; the gateway, broadcast and
+# Description : Selects a usable IPv4 address from the DUT LAN subnet; gateway, broadcast and
 #               excluded addresses are never selected
 # Parameters  : gateway - DUT LAN IP
 #               subnetMask - DUT LAN subnet mask
 #               poolMin, poolMax - DHCP pool range
-#               scope - "outside_pool" (inside the subnet, outside the pool),
-#                       "inside_pool" (inside the pool) or
-#                       "outside_subnet" (outside the subnet and the pool)
-#               excludeList - list of addresses that must not be selected
+#               scope - "outside_pool", "inside_pool" or "outside_subnet"
+#               excludeList - addresses to exclude
 # Return Value: Selected IPv4 address string, or empty string if none is available
 def selectClientAddress(gateway, subnetMask, poolMin, poolMax, scope, excludeList):
     try:
@@ -355,3 +481,50 @@ def selectClientAddress(gateway, subnetMask, poolMin, poolMax, scope, excludeLis
         if scope == "inside_pool" and inPool:
             return str(candidate)
     return ""
+
+
+# Function Name : observeLeaseRenewal
+# Syntax      : observeLeaseRenewal(tr181obj, hostIndex, stableWindowSec, totalTimeoutSec, pollIntervalSec=5)
+# Description : Observes LeaseTimeRemaining and detects renewal by establishing a stable observation
+#               window where lease times must decrease monotonically, then detecting an increase as renewal.
+#               This avoids forcing renewal and works with any DHCP client.
+# Parameters  : tr181obj - tdkbtr181 library object; hostIndex - Host instance number
+#               stableWindowSec - minimum duration the lease must decrease before renewal can be detected
+#               totalTimeoutSec - maximum total observation time before giving up
+#               pollIntervalSec - polling interval in seconds (default 5)
+# Return Value: True if lease renewal was detected within totalTimeoutSec, otherwise False
+def observeLeaseRenewal(tr181obj, hostIndex, stableWindowSec, totalTimeoutSec, pollIntervalSec=5):
+    if not hostIndex:
+        return False
+
+    totalElapsed = 0
+    stableElapsed = 0
+    lastLease = None
+
+    while totalElapsed < totalTimeoutSec:
+        currentLease = getHostFieldValue(tr181obj, hostIndex, "LeaseTimeRemaining")
+        if not currentLease or not currentLease.isdigit():
+            time.sleep(pollIntervalSec)
+            totalElapsed = totalElapsed + pollIntervalSec
+            continue
+
+        currentLease = int(currentLease)
+
+        if lastLease is None:
+            lastLease = currentLease
+            stableElapsed = 0
+        elif currentLease < lastLease:
+            stableElapsed = stableElapsed + pollIntervalSec
+            lastLease = currentLease
+        elif currentLease > lastLease:
+            if stableElapsed >= stableWindowSec:
+                return True
+            stableElapsed = 0
+            lastLease = currentLease
+        else:
+            stableElapsed = stableElapsed + pollIntervalSec
+
+        time.sleep(pollIntervalSec)
+        totalElapsed = totalElapsed + pollIntervalSec
+
+    return False

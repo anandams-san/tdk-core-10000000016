@@ -160,5 +160,32 @@
         "defaultValue": [""],
         "expectedValues": [""],
         "flags": [""]
+    },
+    "Device.DeviceInfo.X_RDKCENTRAL-COM_RDKDownloadManager.DownloadStatus": {
+        "elementType": ["RBUS_ELEMENT_TYPE_EVENT"],
+        "type": [""],
+        "writable": ["true"],
+        "persistentSet": [""],
+        "defaultValue": [""],
+        "expectedValues": [""],
+        "flags": ["ifdef USE_REMOTE_DEBUGGER"]
+    },
+    "Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.RDKRemoteDebugger.IssueType": {
+        "elementType": ["RBUS_ELEMENT_TYPE_EVENT"],
+        "type": ["string"],
+        "writable": ["true"],
+        "persistentSet": [""],
+        "defaultValue": [""],
+        "expectedValues": [""],
+        "flags": ["ifdef USE_REMOTE_DEBUGGER"]
+    },
+    "Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.RDKRemoteDebugger.WebCfgData": {
+        "elementType": ["RBUS_ELEMENT_TYPE_EVENT"],
+        "type": ["string"],
+        "writable": ["true"],
+        "persistentSet": [""],
+        "defaultValue": [""],
+        "expectedValues": [""],
+        "flags": ["ifdef USE_REMOTE_DEBUGGER"]
     }
 }

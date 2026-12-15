@@ -246,5 +246,12 @@
         "defaultValue": [""],
         "expectedValues": [""],
         "flags": [""]
+    },
+    "Device.WiFi.AccessPoint.{i}.X_RDKCENTRAL-COM_GetNaSta": {
+        "elementType": ["bus_element_type_method"],
+        "arg": [""],
+        "argsType": [""],
+        "rangeArgs": [""],
+        "flags": [""]
     }
 }

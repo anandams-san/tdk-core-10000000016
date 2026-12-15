@@ -1021,7 +1021,7 @@ del_ipv6_host_route()
 }
 
 # Get the active NetworkManager connection profile for a WLAN interface.
-nmcli_get_connection_profile()
+get_connection_profile()
 {
         if [ -z "$var2" ]; then
                 printf 'OUTPUT:1\nWLAN interface is required'
@@ -1034,7 +1034,7 @@ nmcli_get_connection_profile()
 }
 
 # Get an active WLAN profile and one profile setting.
-nmcli_get_connection_profile_setting()
+get_connection_profile_setting()
 {
         if [ -z "$var2" ] || [ "$var3" != "ipv4.never-default" ]; then
                 printf 'OUTPUT:1\nWLAN interface and supported profile setting are required'
@@ -1054,7 +1054,7 @@ nmcli_get_connection_profile_setting()
 }
 
 # Read supported IPv4 profile settings.
-nmcli_get_connection_settings()
+get_connection_settings()
 {
         case "$var3" in
                 "ipv4.never-default"|"ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.never-default")
@@ -1085,7 +1085,7 @@ nmcli_get_connection_settings()
 }
 
 # Read DHCP options from a WLAN interface.
-nmcli_get_dhcp_options()
+get_dhcp_options()
 {
         if [ -z "$var2" ]; then
                 printf 'OUTPUT:1\nWLAN interface is required'
@@ -1098,7 +1098,7 @@ nmcli_get_dhcp_options()
 }
 
 # Configure a WLAN connection profile with a manual IPv4 address atomically.
-nmcli_set_manual_ipv4()
+set_manual_ipv4()
 {
         case "$var4" in
                 ""|*[!0-9]*)
@@ -1137,7 +1137,7 @@ nmcli_set_manual_ipv4()
 }
 
 # Activate a NetworkManager connection profile on its WLAN interface.
-nmcli_activate_connection()
+activate_connection()
 {
         if [ -z "$var2" ]; then
                 printf 'OUTPUT:1\nWLAN interface is required'
@@ -1160,7 +1160,7 @@ nmcli_activate_connection()
 }
 
 # Restore a WLAN profile to DHCP and optionally restore never-default.
-nmcli_restore_dhcp()
+restore_dhcp()
 {
         if [ -z "$var2" ]; then
                 printf 'OUTPUT:1\nWLAN interface is required'
@@ -1364,20 +1364,20 @@ case $event in
         add_ipv6_host_route;;
     "del_ipv6_host_route")
         del_ipv6_host_route;;
-   "nmcli_get_connection_profile")
-        nmcli_get_connection_profile;;
-   "nmcli_get_connection_profile_setting")
-        nmcli_get_connection_profile_setting;;
-   "nmcli_get_connection_settings")
-        nmcli_get_connection_settings;;
-   "nmcli_get_dhcp_options")
-        nmcli_get_dhcp_options;;
-   "nmcli_set_manual_ipv4")
-        nmcli_set_manual_ipv4;;
-   "nmcli_activate_connection")
-        nmcli_activate_connection;;
-   "nmcli_restore_dhcp")
-        nmcli_restore_dhcp;;
+   "get_connection_profile")
+        get_connection_profile;;
+   "get_connection_profile_setting")
+        get_connection_profile_setting;;
+   "get_connection_settings")
+        get_connection_settings;;
+   "get_dhcp_options")
+        get_dhcp_options;;
+   "set_manual_ipv4")
+        set_manual_ipv4;;
+   "activate_connection")
+        activate_connection;;
+   "restore_dhcp")
+        restore_dhcp;;
    "ping_from_source_ip")
         ping_from_source_ip;;
    *) echo "Invalid Argument passed";;

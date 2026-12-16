@@ -1062,7 +1062,7 @@ Verify getPowerStateBeforeReboot returns a valid power state after reboot
 
 ## Test Attributes
 
-**Supported Models** : IPSTB, RPI-Client
+**Supported Models** : IPSTB, RPI
 
 **Estimated duration** : 10 mins
 

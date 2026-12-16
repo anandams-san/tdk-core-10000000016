@@ -574,7 +574,7 @@ Verify that the getPackageState method handles missing parameters correctly
 
 ## Test Attributes
 
-**Supported Models** : IPSTB, RPI-Client
+**Supported Models** : IPSTB, RPI
 
 **Estimated duration** : 20 mins
 

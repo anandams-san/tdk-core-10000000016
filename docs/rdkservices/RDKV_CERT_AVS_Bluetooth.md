@@ -374,7 +374,7 @@ Verify that the connect method returns an error when the plugin is in a deactiva
 
 ## Test Attributes
 
-**Supported Models** : IPSTB, RPI-Client
+**Supported Models** : IPSTB, RPI
 
 **Estimated duration** : 35 mins
 

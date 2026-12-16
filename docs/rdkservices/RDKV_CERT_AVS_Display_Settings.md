@@ -1760,7 +1760,7 @@ Verify that the getConnectedVideoDisplays method returns the TV connected status
 
 ## Test Attributes
 
-**Supported Models** : IPSTB, RPI-Client
+**Supported Models** : IPSTB, RPI
 
 **Estimated duration** : 42 mins
 

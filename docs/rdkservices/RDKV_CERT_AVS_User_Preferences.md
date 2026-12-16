@@ -262,7 +262,7 @@ Verify that the setUILanguage API returns an error when a special-character UI l
 
 ## Test Attributes
 
-**Supported Models** : IPSTB, RPI-Client
+**Supported Models** : IPSTB, RPI
 
 **Estimated duration** : 5 mins
 

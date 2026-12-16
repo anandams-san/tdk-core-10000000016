@@ -1199,7 +1199,7 @@ Validate by setting up empty Vendor ID
 
 ## Test Attributes
 
-**Supported Models** : IPSTB, RPI-Client
+**Supported Models** : IPSTB, RPI
 
 **Estimated duration** : 15 mins
 

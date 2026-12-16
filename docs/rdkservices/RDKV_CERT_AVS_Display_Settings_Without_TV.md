@@ -241,7 +241,7 @@ _No plugin-level post-conditions defined_
 
 ## Test Attributes
 
-**Supported Models** : IPSTB, RPI-Client
+**Supported Models** : IPSTB, RPI
 
 **Estimated duration** : 2 mins
 

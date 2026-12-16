@@ -212,7 +212,7 @@ Verify that the restartlimits method returns an error when the plugin is in a de
 
 ## Test Attributes
 
-**Supported Models** : IPSTB, RPI-Client
+**Supported Models** : IPSTB, RPI
 
 **Estimated duration** : 5 mins
 

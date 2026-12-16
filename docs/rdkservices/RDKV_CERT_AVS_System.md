@@ -2201,7 +2201,7 @@ Sets territory API with territory parameter omitted, only region provided
 
 ## Test Attributes
 
-**Supported Models** : IPSTB, RPI-Client
+**Supported Models** : IPSTB, RPI
 
 **Estimated duration** : 70 mins
 

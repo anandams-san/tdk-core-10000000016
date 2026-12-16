@@ -861,7 +861,7 @@ Verify deleteStorage returns error when appId parameter is missing
 
 ## Test Attributes
 
-**Supported Models** : IPSTB, RPI-Client
+**Supported Models** : IPSTB, RPI
 
 **Estimated duration** : 20 mins
 

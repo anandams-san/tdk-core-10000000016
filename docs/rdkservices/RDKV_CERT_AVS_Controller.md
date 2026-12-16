@@ -699,7 +699,7 @@ Validate error message by deactivating with empty callsign
 
 ## Test Attributes
 
-**Supported Models** : IPSTB, RPI-Client
+**Supported Models** : IPSTB, RPI
 
 **Estimated duration** : 7 mins
 

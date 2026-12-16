@@ -18,6 +18,7 @@
 ##########################################################################
 import ipaddress
 import re
+import time
 
 from tdkbE2EUtility import (
     addStaticRoute,
@@ -99,6 +100,8 @@ def hasIPv4SubnetMatch(address, routers, subnet_mask):
             str(address).strip() + "/" + str(subnet_mask).strip(),
             strict=False,
         )
+        if str(network.netmask) != str(subnet_mask).strip():
+             return False
         lease_address = ipaddress.IPv4Address(str(address).strip())
         return any(
             lease_address in network and ipaddress.IPv4Address(router) in network
@@ -126,7 +129,7 @@ def isValidLease(values):
         and isValidIPv4(values.get("SubnetMask", ""))
         and routers
         and dns_servers
-        and lease_time > 0
+        and (lease_time == -1 or lease_time > 0)
         and isValidIPv4(values.get("DHCPServer", ""))
         and hasIPv4SubnetMatch(
             values.get("IPAddress", ""), routers, values.get("SubnetMask", "")
@@ -174,7 +177,7 @@ def runRoutedPing(
     ssid_name,
     ssid_password,
     lan_interface,
-    refresh_wlan=False,
+    refresh_wlan=True,
 ):
     client_status = clientConnect(client_type)
     if client_status != "SUCCESS":
@@ -193,9 +196,16 @@ def runRoutedPing(
         if client_type == "WLAN":
             connected_ssid = getConnectedSsidName(wlan_interface)
             if refresh_wlan or connected_ssid != ssid_name:
-                association_status = wlanConnectWifiSsid(
-                    ssid_name, ssid_password, wlan_interface
-                )
+                session_close_status = clientDisconnect()
+                if session_close_status in ("SUCCESS", "No active session"):
+                    association_status = wlanConnectWifiSsid(
+                        ssid_name, ssid_password, wlan_interface
+                    )
+                else:
+                    association_status = (
+                        "Could not close WLAN client session before reconnect: %s"
+                        % session_close_status
+                    )
                 if association_status == "SUCCESS":
                     connected_ssid = getConnectedSsidName(wlan_interface)
             if connected_ssid != ssid_name:
@@ -204,7 +214,7 @@ def runRoutedPing(
                 )
         elif client_type == "LAN":
             client_address = getLanIPAddress(lan_interface)
-            if not client_address:
+            if not isValidIPv4(client_address, reject_special=True):
                 address_status = "Wired LAN address refresh/read failed"
         else:
             association_status = "Unsupported client type: %s" % client_type
@@ -283,42 +293,67 @@ def runClientCommand(client_type, command):
         except Exception as error:
             disconnect_status = "Client disconnect exception: %s" % error
     passed = (
-        str(output).strip() not in ("", "FAILURE")
+        isinstance(output, str)
+        and output.strip() not in ("", "FAILURE")
         and not str(output).startswith("Client command exception:")
         and disconnect_status in ("SUCCESS", "No active session")
     )
     return passed, str(output)
 
 
-# Function Name : runRoutedClientCommand
-# Syntax      : runRoutedClientCommand(client_type, interface, gateway, target,
-#               command)
-# Description : Runs a client command through a temporary host route and
-#               checks route removal and session closure.
-# Parameters  : client_type - WLAN or LAN; interface - client interface;
-#               gateway - DUT gateway; target - routed destination;
-#               command - client-side command.
-# Return Value: (passed, details), including command output and cleanup results.
-def runRoutedClientCommand(client_type, interface, gateway, target, command):
-    route_status = ""
-    command_passed = False
-    output = ""
+# Function Name : pingFromClient
+# Syntax      : pingFromClient(client_type, interface, target)
+# Description : Pings a target directly from the selected client interface.
+# Parameters  : client_type - WLAN or LAN; interface - client interface name;
+#               target - destination IPv4 address.
+# Return Value: (passed, output); passed requires three replies and zero loss.
+def pingFromClient(client_type, interface, target):
+    command = "ping -4 -I %s -c 3 -W 1 %s" % (interface, target)
+    command_passed, output = runClientCommand(client_type, command)
+    return command_passed and pingOutputIsSuccessful(output), output
+
+
+# Function Name : runPostResetWlanPing
+# Syntax      : runPostResetWlanPing(interface, target, wait_seconds)
+# Description : Refreshes WLAN after reset, waits for it to settle, then pings
+#               directly without reconnecting or adding a route.
+# Parameters  : interface - WLAN client interface; target - destination IPv4
+#               address; wait_seconds - delay after the Wi-Fi refresh.
+# Return Value: (passed, details) containing refresh, wait, and ping results.
+def runPostResetWlanPing(interface, target, wait_seconds):
+    refresh_succeeded = False
+    refresh_wait_completed = False
+    ping_passed = False
+    ping_output = ""
+    refresh_output = ""
+
     try:
-        route_status = addStaticRoute(target, gateway, interface, client_type)
-        if "SUCCESS" in str(route_status).upper():
-            command_passed, output = runClientCommand(client_type, command)
-    finally:
-        try:
-            delete_status = delStaticRoute(target, gateway, interface, client_type)
-        finally:
-            disconnect_status = clientDisconnect()
-    passed = (
-        command_passed
-        and "SUCCESS" in str(route_status).upper()
-        and "SUCCESS" in str(delete_status).upper()
-        and disconnect_status in ("SUCCESS", "No active session")
-    )
-    details = "route_add=%s; route_delete=%s; disconnect=%s; output=%s" % (
-        route_status, delete_status, disconnect_status, output
+        command_passed, refresh_output = runClientCommand(
+            "WLAN",
+            "sudo sh /tdkbE2EClientScripts/tdkbE2E_wlan.sh refresh_wifi_network",
+        )
+        refresh_succeeded = (
+            command_passed and "OUTPUT:SUCCESS" in str(refresh_output).upper()
+        )
+        if refresh_succeeded:
+            time.sleep(wait_seconds)
+            refresh_wait_completed = True
+            ping_passed, ping_output = pingFromClient(
+                "WLAN", interface, target
+            )
+        else:
+            ping_output = "Skipped because refresh_wifi_network failed"
+    except Exception as error:
+        ping_output = "Post-reset WLAN ping exception: %s" % error
+
+    passed = refresh_succeeded and refresh_wait_completed and ping_passed
+    details = "wifi_refresh=%s; refresh_wait=%s; ping=%s" % (
+        refresh_output,
+        "%d seconds" % wait_seconds
+        if refresh_wait_completed
+        else "not completed",
+        ping_output,
     )
     return passed, details
+
+

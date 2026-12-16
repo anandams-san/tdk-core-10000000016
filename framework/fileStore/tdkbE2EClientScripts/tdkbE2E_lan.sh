@@ -1022,7 +1022,7 @@ get_dhcp_options()
 }
 
 # Configure a LAN profile with a manual IPv4 address atomically.
-set_manual_ipv4()
+set_static_ipv4()
 {
         case "$var4" in
                 ""|*[!0-9]*)
@@ -1084,7 +1084,7 @@ activate_connection()
 }
 
 # Restore a LAN profile to DHCP and optionally restore never-default.
-restore_dhcp()
+restore_dhcp_ipv4()
 {
         if [ -z "$var2" ]; then
                 printf 'OUTPUT:1\nLAN interface is required'
@@ -1271,7 +1271,6 @@ case $event in
     "add_ipv6_host_route")
         add_ipv6_host_route;;
     "del_ipv6_host_route")
-        del_ipv6_host_route;;
     "get_connection_profile")
          get_connection_profile;;
     "get_connection_profile_setting")
@@ -1280,12 +1279,12 @@ case $event in
          get_connection_settings;;
     "get_dhcp_options")
          get_dhcp_options;;
-    "set_manual_ipv4")
-         set_manual_ipv4;;
+    "set_static_ipv4")
+         set_static_ipv4;;
     "activate_connection")
          activate_connection;;
-    "restore_dhcp")
-         restore_dhcp;;
+    "restore_dhcp_ipv4")
+         restore_dhcp_ipv4;;
     "ping_from_source_ip")
          ping_from_source_ip;;
    *) echo "Invalid Argument passed";;

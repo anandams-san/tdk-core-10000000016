@@ -1098,7 +1098,7 @@ get_dhcp_options()
 }
 
 # Configure a WLAN connection profile with a manual IPv4 address atomically.
-set_manual_ipv4()
+set_static_ipv4()
 {
         case "$var4" in
                 ""|*[!0-9]*)
@@ -1160,7 +1160,7 @@ activate_connection()
 }
 
 # Restore a WLAN profile to DHCP and optionally restore never-default.
-restore_dhcp()
+restore_dhcp_ipv4()
 {
         if [ -z "$var2" ]; then
                 printf 'OUTPUT:1\nWLAN interface is required'
@@ -1208,7 +1208,6 @@ ping_from_source_ip()
         status=$?
         printf 'OUTPUT:%s\n%s' "$status" "$result"
 }
-
 
 # Store the arguments to a variable
 event=$1
@@ -1372,12 +1371,12 @@ case $event in
         get_connection_settings;;
    "get_dhcp_options")
         get_dhcp_options;;
-   "set_manual_ipv4")
-        set_manual_ipv4;;
+   "set_static_ipv4")
+        set_static_ipv4;;
    "activate_connection")
         activate_connection;;
-   "restore_dhcp")
-        restore_dhcp;;
+   "restore_dhcp_ipv4")
+        restore_dhcp_ipv4;;
    "ping_from_source_ip")
         ping_from_source_ip;;
    *) echo "Invalid Argument passed";;

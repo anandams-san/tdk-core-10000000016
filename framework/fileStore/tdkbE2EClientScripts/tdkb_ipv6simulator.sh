@@ -114,6 +114,7 @@ radvd_profile()
         /^[[:space:]]*#/ { next }
         !found && $1 == "interface" && $2 == target { found = 1 }
         found {
+            sub(/#.*/, "")
             print
             opens = gsub(/\{/, "{")
             closes = gsub(/\}/, "}")

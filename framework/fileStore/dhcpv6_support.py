@@ -1407,9 +1407,13 @@ def run_client_operation(operation, *arguments, source="LAN", sudo=False):
     if not isinstance(raw, str):
         return False, "Client framework execution failed: " + str(raw), 255
     output = raw.replace("\r\n", "\n").replace("\r", "\n").strip()
-    ok = output != "FAILURE" and not output.startswith("FAILURE:")
+    status_line = output.split("\n", 1)[0].strip()
+    ok = status_line != "FAILURE" and not status_line.startswith("FAILURE:")
     if not ok:
-        output = output[len("FAILURE:"):].strip() or "FAILURE"
+        if status_line == "FAILURE":
+            output = output.partition("\n")[2].strip() or "FAILURE"
+        else:
+            output = output[len("FAILURE:"):].strip() or "FAILURE"
     if operation.startswith("capture_"):
         label = "SUCCESS" if ok else "FAILURE"
         print(f"COMMAND [{source}]: {command}", flush=True)
@@ -1456,8 +1460,10 @@ def validate_slaac_state(address_output, route_output, ra_result, delegated_pref
             continue
         if (
             interface.ip in ipaddress.IPv6Network("2000::/3")
-            and any(interface.ip in prefix for prefix in advertised)
-            and any(prefix.subnet_of(delegated) for prefix in advertised)
+            and any(
+                interface.ip in prefix and prefix.subnet_of(delegated)
+                for prefix in advertised
+            )
             and ("dynamic" in fields or "mngtmpaddr" in fields)
         ):
             address_valid = True

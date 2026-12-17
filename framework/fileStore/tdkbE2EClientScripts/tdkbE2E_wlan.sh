@@ -641,6 +641,574 @@ read_fileContent()
     fi
 }
 
+export PATH="$PATH:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+dhcpv6_fail()
+{
+        echo "OUTPUT:FAILURE:$1"
+        exit 1
+}
+
+dhcpv6_valid_temp_path()
+{
+        case "$1" in
+                /tmp/dhcpv6_*) temp_name=${1#/tmp/dhcpv6_} ;;
+                *) return 1 ;;
+        esac
+        case "$temp_name" in
+                */*|*..*|*[!A-Za-z0-9_.-]*|"") return 1 ;;
+                *) return 0 ;;
+        esac
+}
+
+dhcpv6_valid_interface()
+{
+        case "$1" in
+                ""|-*|*[!A-Za-z0-9_.:-]*) return 1 ;;
+                *) return 0 ;;
+        esac
+}
+
+dhcpv6_capture_read_pid()
+{
+        pid_file=$1
+        dhcpv6_valid_temp_path "$pid_file" || dhcpv6_fail "Invalid capture PID path"
+        [ -r "$pid_file" ] || dhcpv6_fail "Capture PID file is missing"
+        capture_pid=$(sudo cat "$pid_file") || dhcpv6_fail "Unable to read capture PID"
+        case "$capture_pid" in
+                ""|*[!0-9]*) dhcpv6_fail "Invalid capture PID" ;;
+        esac
+}
+
+dhcpv6_capture_matches()
+{
+        pcap=$1
+        dhcpv6_valid_temp_path "$pcap" || return 1
+        capture_command=$(sudo cat "/proc/$capture_pid/cmdline" 2>/dev/null | tr '\000' ' ')
+        case "$capture_command" in
+                *tcpdump*"$pcap"*) return 0 ;;
+                *) return 1 ;;
+        esac
+}
+
+dhcpv6_capture_start()
+{
+        interface=$1
+        pcap=$2
+        pid_file=$3
+        log_file=$4
+        capture_filter=$5
+        dhcpv6_valid_interface "$interface" || dhcpv6_fail "Invalid capture interface"
+        dhcpv6_valid_temp_path "$pcap" && dhcpv6_valid_temp_path "$pid_file" \
+                && dhcpv6_valid_temp_path "$log_file" || dhcpv6_fail "Capture paths must be under /tmp/dhcpv6_*"
+        [ -n "$capture_filter" ] || dhcpv6_fail "Capture filter is required"
+        sudo sh -c 'nohup tcpdump -U -ni "$1" -s 0 -w "$2" "$3" </dev/null >"$5" 2>&1 & echo $! >"$4"' \
+                dhcpv6-capture "$interface" "$pcap" "$capture_filter" "$pid_file" "$log_file" \
+                || dhcpv6_fail "Unable to start tcpdump"
+        sleep 1
+        dhcpv6_capture_read_pid "$pid_file"
+        sudo kill -0 "$capture_pid" >/dev/null 2>&1 \
+                && dhcpv6_capture_matches "$pcap" \
+                || dhcpv6_fail "tcpdump failed to start: $(sudo cat "$log_file" 2>/dev/null | tr '\n' ' ')"
+        echo "OUTPUT:tcpdump started on $interface with PID $capture_pid (filter: $capture_filter)"
+}
+
+dhcpv6_capture_status()
+{
+        pid_file=$1
+        pcap=$2
+        dhcpv6_capture_read_pid "$pid_file"
+        sudo kill -0 "$capture_pid" >/dev/null 2>&1 \
+                && dhcpv6_capture_matches "$pcap" || dhcpv6_fail "tcpdump is not running for the requested PCAP"
+        echo "OUTPUT:tcpdump PID $capture_pid is running"
+}
+
+dhcpv6_capture_stop()
+{
+        pid_file=$1
+        pcap=$2
+        dhcpv6_valid_temp_path "$pcap" || dhcpv6_fail "Invalid capture PCAP path"
+        dhcpv6_capture_read_pid "$pid_file"
+        stop_signal="none"
+        if sudo kill -0 "$capture_pid" >/dev/null 2>&1; then
+                dhcpv6_capture_matches "$pcap" || dhcpv6_fail "Capture PID does not match the requested tcpdump"
+                if ! sudo kill -INT "$capture_pid" 2>/dev/null; then
+                        sudo kill -0 "$capture_pid" >/dev/null 2>&1 \
+                                && dhcpv6_fail "Unable to interrupt tcpdump"
+                fi
+                stop_signal="SIGINT"
+                attempts=0
+                while [ "$attempts" -lt 5 ] \
+                        && sudo kill -0 "$capture_pid" >/dev/null 2>&1; do
+                        sleep 1
+                        attempts=$((attempts + 1))
+                done
+                if sudo kill -0 "$capture_pid" >/dev/null 2>&1; then
+                        sudo kill -9 "$capture_pid" || dhcpv6_fail "Unable to force-stop tcpdump"
+                        stop_signal="SIGKILL"
+                        sleep 1
+                fi
+        fi
+        sudo kill -0 "$capture_pid" >/dev/null 2>&1 && dhcpv6_fail "tcpdump did not stop"
+        capture_bytes=$(sudo wc -c "$pcap" 2>/dev/null | awk 'NR == 1 {print $1}')
+        case "$capture_bytes" in
+                ""|*[!0-9]*) dhcpv6_fail "Unable to read stopped PCAP size" ;;
+        esac
+        capture_log=$(sudo tail -n 10 "${pcap}.log" 2>/dev/null | tr '\n' ' ')
+        [ -n "$capture_log" ] || capture_log="(empty or unavailable)"
+        echo "OUTPUT:tcpdump stopped (PID $capture_pid; signal=$stop_signal; pcap_bytes=$capture_bytes); tcpdump_log=$capture_log"
+}
+
+dhcpv6_capture_cleanup()
+{
+        pcap=$1
+        pid_file=$2
+        log_file=$3
+        dhcpv6_valid_temp_path "$pcap" && dhcpv6_valid_temp_path "$pid_file" \
+                && dhcpv6_valid_temp_path "$log_file" || dhcpv6_fail "Cleanup paths must be under /tmp/dhcpv6_*"
+        sudo rm -f -- "$pcap" "$pid_file" "$log_file" || dhcpv6_fail "Unable to remove capture files"
+        echo "OUTPUT:Removed $pcap $pid_file $log_file"
+}
+
+dhcpv6_valid_sysctl_key()
+{
+        case "$1" in
+                accept_dad|accept_ra|autoconf|disable_ipv6|use_tempaddr|temp_prefered_lft|temp_valid_lft) return 0 ;;
+                *) return 1 ;;
+        esac
+}
+
+dhcpv6_valid_number()
+{
+        case "$1" in
+                ""|*[!0-9]*) return 1 ;;
+                *) return 0 ;;
+        esac
+}
+
+dhcpv6_valid_sysctl_value()
+{
+        if [ "$1" = "use_tempaddr" ] && [ "$2" = "-1" ]; then
+                return 0
+        fi
+        dhcpv6_valid_number "$2"
+}
+
+dhcpv6_valid_ping_source()
+{
+        case "$1" in
+                *:*)
+                        case "$1" in ""|*[!0-9A-Fa-f:]*) return 1 ;; esac
+                        ;;
+                *)
+                        dhcpv6_valid_interface "$1" || return 1
+                        ;;
+        esac
+}
+
+dhcpv6_sysctl_get()
+{
+        interface=$1
+        key=$2
+        dhcpv6_valid_interface "$interface" || dhcpv6_fail "Invalid interface"
+        dhcpv6_valid_sysctl_key "$key" || dhcpv6_fail "Unsupported sysctl key"
+        value=$(sysctl -n "net.ipv6.conf.$interface.$key" 2>&1) || dhcpv6_fail "$value"
+        echo "OUTPUT:$value"
+}
+
+dhcpv6_sysctl_set()
+{
+        interface=$1
+        dhcpv6_valid_interface "$interface" || dhcpv6_fail "Invalid interface"
+        shift
+        settings=""
+        while [ $# -ge 2 ] && [ -n "$1" ]; do
+                dhcpv6_valid_sysctl_key "$1" && dhcpv6_valid_sysctl_value "$1" "$2" || dhcpv6_fail "Invalid sysctl setting"
+                settings="$settings net.ipv6.conf.$interface.$1=$2"
+                shift 2
+        done
+        [ -n "$settings" ] || dhcpv6_fail "No sysctl settings supplied"
+        output=$(sudo sysctl -w $settings 2>&1) || dhcpv6_fail "$output"
+        echo "OUTPUT:$output"
+}
+
+dhcpv6_ipv6_settings()
+{
+        interface=$1
+        dhcpv6_valid_interface "$interface" || dhcpv6_fail "Invalid interface"
+        accept_dad=$(sysctl -n "net.ipv6.conf.$interface.accept_dad" 2>&1) \
+                && accept_ra=$(sysctl -n "net.ipv6.conf.$interface.accept_ra" 2>&1) \
+                && autoconf=$(sysctl -n "net.ipv6.conf.$interface.autoconf" 2>&1) \
+                || dhcpv6_fail "Unable to read IPv6 settings on $interface"
+        echo "OUTPUT:$accept_dad,$accept_ra,$autoconf"
+}
+
+dhcpv6_global_addresses()
+{
+        interface=$1
+        dhcpv6_valid_interface "$interface" || dhcpv6_fail "Invalid interface"
+        if [ "$2" = "oneline" ]; then
+                output=$(ip -6 -o addr show dev "$interface" scope global 2>&1) || dhcpv6_fail "$output"
+        else
+                output=$(ip -6 addr show dev "$interface" scope global 2>&1) || dhcpv6_fail "$output"
+        fi
+        echo "OUTPUT:$output"
+}
+
+dhcpv6_default_route()
+{
+        interface=$1
+        dhcpv6_valid_interface "$interface" || dhcpv6_fail "Invalid interface"
+        output=$(ip -6 route show default dev "$interface" 2>&1) || dhcpv6_fail "$output"
+        echo "OUTPUT:$output"
+}
+
+dhcpv6_route_get()
+{
+        target=$1
+        source_address=$2
+        interface=$3
+        case "$target" in
+                ""|-*|*[!A-Za-z0-9:._-]*) dhcpv6_fail "Invalid route target" ;;
+        esac
+        case "$source_address" in
+                *:*) case "$source_address" in ""|*[!0-9A-Fa-f:]*) dhcpv6_fail "Invalid source address" ;; esac ;;
+                *) dhcpv6_fail "Invalid source address" ;;
+        esac
+        dhcpv6_valid_interface "$interface" || dhcpv6_fail "Invalid route interface"
+        output=$(ip -6 route get "$target" from "$source_address" dev "$interface" 2>&1) \
+                || dhcpv6_fail "$output"
+        echo "OUTPUT:$output"
+}
+
+dhcpv6_flush_global_addresses()
+{
+        interface=$1
+        dhcpv6_valid_interface "$interface" || dhcpv6_fail "Invalid interface"
+        output=$(sudo ip -6 addr flush dev "$interface" scope global 2>&1) || dhcpv6_fail "$output"
+        echo "OUTPUT:SUCCESS"
+}
+
+dhcpv6_router_solicit()
+{
+        interface=$1
+        dhcpv6_valid_interface "$interface" || dhcpv6_fail "Invalid interface"
+        output=$(rdisc6 -1 "$interface" 2>&1)
+        status=$?
+        [ "$status" -eq 2 ] && dhcpv6_fail "TIMEOUT: Router Solicitation timed out: $output"
+        [ "$status" -eq 0 ] || dhcpv6_fail "rdisc6 failed (rc=$status): $output"
+        echo "OUTPUT:$output"
+}
+
+dhcpv6_wait_global_address()
+{
+        interface=$1
+        seconds=$2
+        dhcpv6_valid_interface "$interface" || dhcpv6_fail "Invalid interface"
+        dhcpv6_valid_number "$seconds" || dhcpv6_fail "Invalid wait time"
+        attempt=0
+        while [ "$attempt" -lt "$seconds" ]; do
+                if ip -6 -o addr show dev "$interface" scope global \
+                        | awk '$0 ~ /inet6 / && $0 !~ / (tentative|dadfailed)( |$)/ {found=1} END {exit !found}'; then
+                        echo "OUTPUT:SUCCESS"
+                        return 0
+                fi
+                sleep 1
+                attempt=$((attempt + 1))
+        done
+        dhcpv6_fail "No global IPv6 address on $interface after $seconds seconds"
+}
+
+dhcpv6_ping_loss()
+{
+        target=$1
+        count=${2:-3}
+        ping_source=$3
+        case "$target" in
+                ""|-*|*[!A-Za-z0-9:._-]*) dhcpv6_fail "Invalid ping target" ;;
+        esac
+        case "$count" in
+                ""|*[!0-9]*) dhcpv6_fail "Invalid ping count" ;;
+        esac
+        [ "$count" -ge 1 ] && [ "$count" -le 20 ] || dhcpv6_fail "Invalid ping count"
+        if [ -n "$ping_source" ]; then
+                dhcpv6_valid_ping_source "$ping_source" || dhcpv6_fail "Invalid ping source"
+                output=$(ping6 -c "$count" -W 5 -I "$ping_source" "$target" 2>&1)
+        else
+                output=$(ping6 -c "$count" -W 5 "$target" 2>&1)
+        fi
+        stats=$(echo "$output" | grep 'packet loss')
+        [ -n "$stats" ] || dhcpv6_fail "No ping statistics for $target: $output"
+        echo "OUTPUT:$stats"
+}
+
+dhcpv6_tool_available()
+{
+        case "$1" in
+                ""|*[!A-Za-z0-9_.-]*) dhcpv6_fail "Invalid tool name" ;;
+        esac
+        output=$(command -v "$1") || dhcpv6_fail "$1 is not installed"
+        echo "OUTPUT:$output"
+}
+
+dhcpv6_wifi_link_status()
+{
+        interface=$1
+        dhcpv6_valid_interface "$interface" || dhcpv6_fail "Invalid interface"
+        output=$(iw dev "$interface" link 2>&1) || dhcpv6_fail "$output"
+        echo "OUTPUT:$output"
+}
+
+dhcpv6_wifi_profile_uuid()
+{
+        interface=$1
+        dhcpv6_valid_interface "$interface" || dhcpv6_fail "Invalid interface"
+        output=$(nmcli -g GENERAL.CON-UUID device show "$interface" 2>&1) || dhcpv6_fail "$output"
+        echo "OUTPUT:$output"
+}
+
+dhcpv6_wifi_profile_ipv6_method()
+{
+        profile_uuid=$1
+        case "$profile_uuid" in
+                ""|*[!A-Fa-f0-9-]*) dhcpv6_fail "Invalid profile UUID" ;;
+        esac
+        output=$(nmcli -g ipv6.method connection show uuid "$profile_uuid" 2>&1) || dhcpv6_fail "$output"
+        echo "OUTPUT:$output"
+}
+
+valid_ipv6_route_inputs()
+{
+        case "$var2" in
+                ""|*[!0-9A-Fa-f:.]*) return 1 ;;
+        esac
+        case "$var3" in
+                fe80:*) ;;
+                *) return 1 ;;
+        esac
+        case "$var4" in
+                ""|-*|*[!A-Za-z0-9_.:-]*) return 1 ;;
+        esac
+        return 0
+}
+
+add_ipv6_host_route()
+{
+        valid_ipv6_route_inputs || {
+                echo "OUTPUT:FAILURE"
+                return 1
+        }
+        existing_route="$(sudo ip -6 route show "$var2/128" dev "$var4" 2>/dev/null)" || {
+                echo "OUTPUT:FAILURE"
+                return 1
+        }
+        [ -z "$existing_route" ] || {
+                echo "OUTPUT:EXISTING"
+                return 0
+        }
+        value="$(sudo ip -6 route add "$var2/128" via "$var3" dev "$var4" > /dev/null 2>&1 && echo "SUCCESS" || echo "FAILURE")"
+        echo "OUTPUT:$value"
+}
+
+del_ipv6_host_route()
+{
+        valid_ipv6_route_inputs || {
+                echo "OUTPUT:FAILURE"
+                return 1
+        }
+        value="$(sudo ip -6 route del "$var2/128" via "$var3" dev "$var4" > /dev/null 2>&1 && echo "SUCCESS" || echo "FAILURE")"
+        echo "OUTPUT:$value"
+}
+
+# Get the active NetworkManager connection profile for a WLAN interface.
+get_connection_profile()
+{
+        if [ -z "$var2" ]; then
+                printf 'OUTPUT:1\nWLAN interface is required'
+                return
+        fi
+
+        result="$(nmcli -g GENERAL.CONNECTION device show "$var2" 2>&1)"
+        status=$?
+        printf 'OUTPUT:%s\n%s' "$status" "$result"
+}
+
+# Get an active WLAN profile and one profile setting.
+get_connection_profile_setting()
+{
+        if [ -z "$var2" ] || [ "$var3" != "ipv4.never-default" ]; then
+                printf 'OUTPUT:1\nWLAN interface and supported profile setting are required'
+                return
+        fi
+
+        profile="$(nmcli -g GENERAL.CONNECTION device show "$var2" 2>&1)"
+        status=$?
+        if [ "$status" -ne 0 ] || [ -z "$profile" ] || [ "$profile" = "--" ]; then
+                printf 'OUTPUT:%s\n%s' "$status" "$profile"
+                return
+        fi
+
+        setting="$(nmcli -g "$var3" connection show id "$profile" 2>&1)"
+        status=$?
+        printf 'OUTPUT:%s\n%s\n%s' "$status" "$profile" "$setting"
+}
+
+# Read supported IPv4 profile settings.
+get_connection_settings()
+{
+        case "$var3" in
+                "ipv4.never-default"|"ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.never-default")
+                        ;;
+                *)
+                        printf 'OUTPUT:1\nUnsupported NetworkManager profile settings'
+                        return
+                        ;;
+        esac
+        if [ -z "$var2" ]; then
+                printf 'OUTPUT:1\nWLAN interface is required'
+                return
+        fi
+
+        profile="$(nmcli -g GENERAL.CONNECTION device show "$var2" 2>&1)"
+        status=$?
+        if [ "$status" -ne 0 ] || [ -z "$profile" ] || [ "$profile" = "--" ]; then
+                if [ "$status" -eq 0 ]; then
+                        status=1
+                fi
+                printf 'OUTPUT:%s\n%s' "$status" "$profile"
+                return
+        fi
+
+        result="$(nmcli -g "$var3" connection show id "$profile" 2>&1)"
+        status=$?
+        printf 'OUTPUT:%s\n%s' "$status" "$result"
+}
+
+# Read DHCP options from a WLAN interface.
+get_dhcp_options()
+{
+        if [ -z "$var2" ]; then
+                printf 'OUTPUT:1\nWLAN interface is required'
+                return
+        fi
+
+        result="$(nmcli -g DHCP4.OPTION device show "$var2" 2>&1)"
+        status=$?
+        printf 'OUTPUT:%s\n%s' "$status" "$result"
+}
+
+# Configure a WLAN connection profile with a manual IPv4 address atomically.
+set_static_ipv4()
+{
+        case "$var4" in
+                ""|*[!0-9]*)
+                        printf 'OUTPUT:1\nInvalid IPv4 prefix length'
+                        return
+                        ;;
+        esac
+        if [ -z "$var2" ] || [ -z "$var3" ] || [ -z "$var5" ] || [ "$var4" -lt 1 ] || [ "$var4" -gt 32 ]; then
+                printf 'OUTPUT:1\nWLAN interface, IPv4 address, prefix length and gateway are required'
+                return
+        fi
+        if [ -n "$var6" ] && [ "$var6" != "yes" ] && [ "$var6" != "no" ]; then
+                printf 'OUTPUT:1\nipv4.never-default must be yes or no'
+                return
+        fi
+
+        profile="$(nmcli -g GENERAL.CONNECTION device show "$var2" 2>&1)"
+        status=$?
+        if [ "$status" -ne 0 ] || [ -z "$profile" ] || [ "$profile" = "--" ]; then
+                if [ "$status" -eq 0 ]; then
+                        status=1
+                fi
+                printf 'OUTPUT:%s\n%s' "$status" "$profile"
+                return
+        fi
+        if [ -n "$var6" ]; then
+                result="$(nmcli connection modify id "$profile" ipv4.method manual \
+                        ipv4.addresses "$var3/$var4" ipv4.gateway "$var5" \
+                        ipv4.never-default "$var6" 2>&1)"
+        else
+                result="$(nmcli connection modify id "$profile" ipv4.method manual \
+                        ipv4.addresses "$var3/$var4" ipv4.gateway "$var5" 2>&1)"
+        fi
+        status=$?
+        printf 'OUTPUT:%s\n%s' "$status" "$result"
+}
+
+# Activate a NetworkManager connection profile on its WLAN interface.
+activate_connection()
+{
+        if [ -z "$var2" ]; then
+                printf 'OUTPUT:1\nWLAN interface is required'
+                return
+        fi
+
+        profile="$(nmcli -g GENERAL.CONNECTION device show "$var2" 2>&1)"
+        status=$?
+        if [ "$status" -ne 0 ] || [ -z "$profile" ] || [ "$profile" = "--" ]; then
+                if [ "$status" -eq 0 ]; then
+                        status=1
+                fi
+                printf 'OUTPUT:%s\n%s' "$status" "$profile"
+                return
+        fi
+
+        result="$(nmcli connection up id "$profile" ifname "$var2" 2>&1)"
+        status=$?
+        printf 'OUTPUT:%s\n%s' "$status" "$result"
+}
+
+# Restore a WLAN profile to DHCP and optionally restore never-default.
+restore_dhcp_ipv4()
+{
+        if [ -z "$var2" ]; then
+                printf 'OUTPUT:1\nWLAN interface is required'
+                return
+        fi
+        if [ -n "$var3" ] && [ "$var3" != "yes" ] && [ "$var3" != "no" ]; then
+                printf 'OUTPUT:1\nipv4.never-default must be yes or no'
+                return
+        fi
+
+        profile="$(nmcli -g GENERAL.CONNECTION device show "$var2" 2>&1)"
+        status=$?
+        if [ "$status" -ne 0 ] || [ -z "$profile" ] || [ "$profile" = "--" ]; then
+                if [ "$status" -eq 0 ]; then
+                        status=1
+                fi
+                printf 'OUTPUT:%s\n%s' "$status" "$profile"
+                return
+        fi
+
+        if [ -n "$var3" ]; then
+                result="$(nmcli connection modify id "$profile" ipv4.method auto \
+                        ipv4.addresses '' ipv4.gateway '' ipv4.never-default "$var3" 2>&1)"
+        else
+                result="$(nmcli connection modify id "$profile" ipv4.method auto \
+                        ipv4.addresses '' ipv4.gateway '' 2>&1)"
+        fi
+        status=$?
+        if [ "$status" -eq 0 ]; then
+                result="$(nmcli connection up id "$profile" ifname "$var2" 2>&1)"
+                status=$?
+        fi
+        printf 'OUTPUT:%s\n%s' "$status" "$result"
+}
+
+# Ping using a configured source IPv4 address.
+ping_from_source_ip()
+{
+        if [ -z "$var2" ] || [ -z "$var3" ]; then
+                printf 'OUTPUT:1\nSource and destination IPv4 addresses are required'
+                return
+        fi
+
+        result="$(ping -I "$var2" -c 3 -W 2 "$var3" 2>&1)"
+        status=$?
+        printf 'OUTPUT:%s\n%s' "$status" "$result"
+}
+
 # Store the arguments to a variable
 event=$1
 var2=$2
@@ -755,5 +1323,61 @@ case $event in
         kill_netcat;;
     "read_fileContent")
         read_fileContent;;
+   "capture_start")
+        dhcpv6_capture_start "$var2" "$var3" "$var4" "$var5" "$var6";;
+   "capture_status")
+        dhcpv6_capture_status "$var2" "$var3";;
+   "capture_stop")
+        dhcpv6_capture_stop "$var2" "$var3";;
+   "capture_cleanup")
+        dhcpv6_capture_cleanup "$var2" "$var3" "$var4";;
+   "ipv6_sysctl_get")
+        dhcpv6_sysctl_get "$var2" "$var3";;
+   "ipv6_sysctl_set")
+        dhcpv6_sysctl_set "$var2" "$var3" "$var4" "$var5" "$var6";;
+   "ipv6_settings")
+        dhcpv6_ipv6_settings "$var2";;
+   "ipv6_global_addresses")
+        dhcpv6_global_addresses "$var2" "$var3";;
+   "ipv6_default_route")
+        dhcpv6_default_route "$var2";;
+   "ipv6_route_get")
+        dhcpv6_route_get "$var2" "$var3" "$var4";;
+   "ipv6_flush_global_addresses")
+        dhcpv6_flush_global_addresses "$var2";;
+   "ipv6_router_solicit")
+        dhcpv6_router_solicit "$var2";;
+   "ipv6_wait_global_address")
+        dhcpv6_wait_global_address "$var2" "$var3";;
+   "ipv6_ping_loss")
+        dhcpv6_ping_loss "$var2" "$var3" "$var4";;
+   "tool_available")
+        dhcpv6_tool_available "$var2";;
+   "wifi_link_status")
+        dhcpv6_wifi_link_status "$var2";;
+   "wifi_profile_uuid")
+        dhcpv6_wifi_profile_uuid "$var2";;
+   "wifi_profile_ipv6_method")
+        dhcpv6_wifi_profile_ipv6_method "$var2";;
+    "add_ipv6_host_route")
+        add_ipv6_host_route;;
+    "del_ipv6_host_route")
+        del_ipv6_host_route;;
+   "get_connection_profile")
+        get_connection_profile;;
+   "get_connection_profile_setting")
+        get_connection_profile_setting;;
+   "get_connection_settings")
+        get_connection_settings;;
+   "get_dhcp_options")
+        get_dhcp_options;;
+   "set_static_ipv4")
+        set_static_ipv4;;
+   "activate_connection")
+        activate_connection;;
+   "restore_dhcp_ipv4")
+        restore_dhcp_ipv4;;
+   "ping_from_source_ip")
+        ping_from_source_ip;;
    *) echo "Invalid Argument passed";;
 esac

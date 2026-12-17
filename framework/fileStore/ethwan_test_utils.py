@@ -17,19 +17,62 @@
 # limitations under the License.
 ##########################################################################
 import ipaddress
-import re
-import time
 
 from tdkbE2EUtility import (
-    addStaticRoute,
-    clientConnect,
     clientDisconnect,
-    delStaticRoute,
-    executeCommand,
-    getConnectedSsidName,
-    getLanIPAddress,
+    verifyNetworkConnectivity as verifyE2ENetworkConnectivity,
     wlanConnectWifiSsid,
 )
+
+
+# Function Name : _verifyNetworkConnectivity
+# Syntax      : _verifyNetworkConnectivity(source, gateway_ip, target_ip,
+#               wlan_interface, ssid_name, ssid_password)
+# Description : Connects WLAN to its configured SSID when requested, runs the
+#               E2E host-connectivity check, and closes client sessions.
+# Parameters  : source - WLAN or LAN; gateway_ip - route gateway;
+#               target_ip - connectivity destination; wlan_interface,
+#               ssid_name, ssid_password - WLAN association settings.
+# Return Value: (passed, details) including association, connectivity, and
+#               disconnect results.
+def _verifyNetworkConnectivity(
+    source, gateway_ip, target_ip, wlan_interface, ssid_name, ssid_password
+):
+    association_status = "Not required"
+    association_disconnect_status = "Not required"
+    if source == "WLAN":
+        if not wlan_interface or not ssid_name or not ssid_password:
+            return False, "WLAN interface, SSID, or password is not configured"
+        association_status = wlanConnectWifiSsid(
+            ssid_name, ssid_password, wlan_interface
+        )
+        association_disconnect_status = clientDisconnect()
+        if (
+            association_status != "SUCCESS"
+            or association_disconnect_status not in ("SUCCESS", "No active session")
+        ):
+            return False, (
+                "ssid_connect=%s; association_session_close=%s; "
+                "connectivity=not attempted"
+                % (association_status, association_disconnect_status)
+            )
+
+    status = verifyE2ENetworkConnectivity(
+        target_ip, "PING_TO_HOST", "", gateway_ip, source
+    )
+    disconnect_status = clientDisconnect()
+    passed = (
+        str(status).strip().upper() == "SUCCESS"
+        and disconnect_status in ("SUCCESS", "No active session")
+    )
+    return passed, (
+        "ssid_connect=%s; connectivity=%s; client_disconnect=%s"
+        % (
+            association_status,
+            status,
+            disconnect_status,
+        )
+    )
 
 
 # Function Name : extractGetValue
@@ -125,7 +168,7 @@ def isValidLease(values):
     except ValueError:
         return False
     return (
-        isValidIPv4(values.get("IPAddress", ""), True)
+        isUsableIPv4Gateway(values.get("IPAddress", ""))
         and isValidIPv4(values.get("SubnetMask", ""))
         and routers
         and dns_servers
@@ -135,225 +178,5 @@ def isValidLease(values):
             values.get("IPAddress", ""), routers, values.get("SubnetMask", "")
         )
     )
-
-
-# Function Name : pingOutputIsSuccessful
-# Syntax      : pingOutputIsSuccessful(output)
-# Description : Verifies a three-packet ping summary reports three replies and
-#               zero packet loss.
-# Parameters  : output - complete ping text captured from the client command.
-# Return Value: True when the required packet counts and loss are reported.
-def pingOutputIsSuccessful(output):
-    return bool(
-        re.search(
-            r"3 packets transmitted,\s*3 (?:packets )?received,\s*0% packet loss",
-            str(output),
-            re.IGNORECASE,
-        )
-    )
-
-
-# Function Name : runRoutedPing
-# Syntax      : runRoutedPing(client_type, interface, gateway, target,
-#               wlan_interface, ssid_name, ssid_password, lan_interface)
-# Description : Validates WLAN association when required, refreshes the wired
-#               LAN address, adds and removes a host route, and captures a
-#               client-interface-bound three-packet IPv4 ping.
-# Parameters  : client_type - WLAN or LAN; interface - configured client
-#               interface; gateway - DUT gateway; target - ping destination;
-#               wlan_interface, ssid_name, ssid_password - WLAN association
-#               configuration; lan_interface - configured wired client interface;
-#               refresh_wlan - when True, always refresh and reconnect the
-#               WLAN SSID (renewing client address state) before pinging.
-# Return Value: (passed, details) where details includes the ping and cleanup
-#               results. Route deletion and client disconnect are attempted
-#               after every route-add attempt.
-def runRoutedPing(
-    client_type,
-    interface,
-    gateway,
-    target,
-    wlan_interface,
-    ssid_name,
-    ssid_password,
-    lan_interface,
-    refresh_wlan=True,
-):
-    client_status = clientConnect(client_type)
-    if client_status != "SUCCESS":
-        return False, "Client connection failed: %s" % client_status
-
-    route_attempted = False
-    route_status = ""
-    ping_output = ""
-    delete_status = "Not attempted"
-    disconnect_status = "Not attempted"
-    association_status = "SUCCESS"
-    address_status = "SUCCESS"
-    passed = False
-
-    try:
-        if client_type == "WLAN":
-            connected_ssid = getConnectedSsidName(wlan_interface)
-            if refresh_wlan or connected_ssid != ssid_name:
-                session_close_status = clientDisconnect()
-                if session_close_status in ("SUCCESS", "No active session"):
-                    association_status = wlanConnectWifiSsid(
-                        ssid_name, ssid_password, wlan_interface
-                    )
-                else:
-                    association_status = (
-                        "Could not close WLAN client session before reconnect: %s"
-                        % session_close_status
-                    )
-                if association_status == "SUCCESS":
-                    connected_ssid = getConnectedSsidName(wlan_interface)
-            if connected_ssid != ssid_name:
-                association_status = "Association verification failed: %s" % (
-                    connected_ssid
-                )
-        elif client_type == "LAN":
-            client_address = getLanIPAddress(lan_interface)
-            if not isValidIPv4(client_address, reject_special=True):
-                address_status = "Wired LAN address refresh/read failed"
-        else:
-            association_status = "Unsupported client type: %s" % client_type
-
-        if association_status == "SUCCESS" and address_status == "SUCCESS":
-            route_attempted = True
-            route_status = addStaticRoute(target, gateway, interface, client_type)
-            if "SUCCESS" in str(route_status).upper():
-                command = "ping -4 -I %s -c 3 -W 1 %s" % (interface, target)
-                wrapped_command = (
-                    "output=$(%s 2>&1); printf 'OUTPUT:%%s\\n' \"$output\"" % command
-                )
-                ping_output = executeCommand(wrapped_command)
-                passed = pingOutputIsSuccessful(ping_output)
-    except Exception as error:
-        ping_output = "Client check exception: %s" % error
-    finally:
-        try:
-            if route_attempted:
-                delete_status = delStaticRoute(
-                    target, gateway, interface, client_type
-                )
-        except Exception as error:
-            delete_status = "Route deletion exception: %s" % error
-        try:
-            disconnect_status = clientDisconnect()
-        except Exception as error:
-            disconnect_status = "Client disconnect exception: %s" % error
-
-    passed = (
-        passed
-        and association_status == "SUCCESS"
-        and address_status == "SUCCESS"
-        and "SUCCESS" in str(route_status).upper()
-        and "SUCCESS" in str(delete_status).upper()
-        and disconnect_status in ("SUCCESS", "No active session")
-    )
-    details = (
-        "association=%s; address=%s; route_add=%s; ping=%s; "
-        "route_delete=%s; disconnect=%s"
-        % (
-            association_status,
-            address_status,
-            route_status,
-            ping_output,
-            delete_status,
-            disconnect_status,
-        )
-    )
-    return passed, details
-
-
-# Function Name : runClientCommand
-# Syntax      : runClientCommand(client_type, command)
-# Description : Runs a command in the selected configured client SSH session
-#               using the OUTPUT wrapper pattern from the Ethwan Wi-Fi sample.
-# Parameters  : client_type - WLAN or LAN; command - client-side shell command.
-# Return Value: (passed, output); passed indicates a client session and output
-#               marker were available, not the command's process exit status.
-def runClientCommand(client_type, command):
-    client_status = clientConnect(client_type)
-    if client_status != "SUCCESS":
-        return False, "Client connection failed: %s" % client_status
-    output = ""
-    disconnect_status = ""
-    try:
-        wrapped_command = (
-            "output=$(%s 2>&1); printf 'OUTPUT:%%s\\n' \"$output\"" % command
-        )
-        output = executeCommand(wrapped_command)
-    except Exception as error:
-        output = "Client command exception: %s" % error
-    finally:
-        try:
-            disconnect_status = clientDisconnect()
-        except Exception as error:
-            disconnect_status = "Client disconnect exception: %s" % error
-    passed = (
-        isinstance(output, str)
-        and output.strip() not in ("", "FAILURE")
-        and not str(output).startswith("Client command exception:")
-        and disconnect_status in ("SUCCESS", "No active session")
-    )
-    return passed, str(output)
-
-
-# Function Name : pingFromClient
-# Syntax      : pingFromClient(client_type, interface, target)
-# Description : Pings a target directly from the selected client interface.
-# Parameters  : client_type - WLAN or LAN; interface - client interface name;
-#               target - destination IPv4 address.
-# Return Value: (passed, output); passed requires three replies and zero loss.
-def pingFromClient(client_type, interface, target):
-    command = "ping -4 -I %s -c 3 -W 1 %s" % (interface, target)
-    command_passed, output = runClientCommand(client_type, command)
-    return command_passed and pingOutputIsSuccessful(output), output
-
-
-# Function Name : runPostResetWlanPing
-# Syntax      : runPostResetWlanPing(interface, target, wait_seconds)
-# Description : Refreshes WLAN after reset, waits for it to settle, then pings
-#               directly without reconnecting or adding a route.
-# Parameters  : interface - WLAN client interface; target - destination IPv4
-#               address; wait_seconds - delay after the Wi-Fi refresh.
-# Return Value: (passed, details) containing refresh, wait, and ping results.
-def runPostResetWlanPing(interface, target, wait_seconds):
-    refresh_succeeded = False
-    refresh_wait_completed = False
-    ping_passed = False
-    ping_output = ""
-    refresh_output = ""
-
-    try:
-        command_passed, refresh_output = runClientCommand(
-            "WLAN",
-            "sudo sh /tdkbE2EClientScripts/tdkbE2E_wlan.sh refresh_wifi_network",
-        )
-        refresh_succeeded = (
-            command_passed and "OUTPUT:SUCCESS" in str(refresh_output).upper()
-        )
-        if refresh_succeeded:
-            time.sleep(wait_seconds)
-            refresh_wait_completed = True
-            ping_passed, ping_output = pingFromClient(
-                "WLAN", interface, target
-            )
-        else:
-            ping_output = "Skipped because refresh_wifi_network failed"
-    except Exception as error:
-        ping_output = "Post-reset WLAN ping exception: %s" % error
-
-    passed = refresh_succeeded and refresh_wait_completed and ping_passed
-    details = "wifi_refresh=%s; refresh_wait=%s; ping=%s" % (
-        refresh_output,
-        "%d seconds" % wait_seconds
-        if refresh_wait_completed
-        else "not completed",
-        ping_output,
-    )
-    return passed, details
 
 

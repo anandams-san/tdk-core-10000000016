@@ -1271,21 +1271,22 @@ case $event in
     "add_ipv6_host_route")
         add_ipv6_host_route;;
     "del_ipv6_host_route")
+        del_ipv6_host_route;;
     "get_connection_profile")
-         get_connection_profile;;
+        get_connection_profile;;
     "get_connection_profile_setting")
-         get_connection_profile_setting;;
+        get_connection_profile_setting;;
     "get_connection_settings")
-         get_connection_settings;;
+        get_connection_settings;;
     "get_dhcp_options")
-         get_dhcp_options;;
+        get_dhcp_options;;
     "set_static_ipv4")
-         set_static_ipv4;;
+        set_static_ipv4;;
     "activate_connection")
-         activate_connection;;
+        activate_connection;;
     "restore_dhcp_ipv4")
-         restore_dhcp_ipv4;;
+        restore_dhcp_ipv4;;
     "ping_from_source_ip")
-         ping_from_source_ip;;
+        ping_from_source_ip;;
    *) echo "Invalid Argument passed";;
 esac

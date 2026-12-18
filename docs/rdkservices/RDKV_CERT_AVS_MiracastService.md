@@ -227,7 +227,7 @@ Validates statechange event on activating/deactivating the plugin
 
 ## Test Attributes
 
-**Supported Models** : Video_Accelerator, RPI-Client
+**Supported Models** : IPSTB, RPI
 
 **Estimated duration** : 15 mins
 

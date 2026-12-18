@@ -777,7 +777,7 @@ Checks the hardware identifier
 
 ## Test Attributes
 
-**Supported Models** : Video_Accelerator, RPI-Client
+**Supported Models** : IPSTB, RPI
 
 **Estimated duration** : 5 mins
 

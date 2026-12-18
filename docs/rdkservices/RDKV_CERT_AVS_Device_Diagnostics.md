@@ -286,7 +286,7 @@ Validates all event on activating/deactivating the plugin
 
 ## Test Attributes
 
-**Supported Models** : Video_Accelerator, RPI-Client
+**Supported Models** : IPSTB, RPI
 
 **Estimated duration** : 20 mins
 

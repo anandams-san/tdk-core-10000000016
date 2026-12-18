@@ -690,7 +690,7 @@ Check if the SetMaintenanceMode method returns an error when the OptOut paramete
 
 ## Test Attributes
 
-**Supported Models** : Video_Accelerator, RPI-Client
+**Supported Models** : IPSTB, RPI
 
 **Estimated duration** : 15 mins
 

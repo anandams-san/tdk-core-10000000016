@@ -887,7 +887,7 @@ Verify closeApp with valid appId and very long string as closeReason
 
 ## Test Attributes
 
-**Supported Models** : Video_Accelerator, RPI-Client
+**Supported Models** : IPSTB, RPI
 
 **Estimated duration** : 20 mins
 

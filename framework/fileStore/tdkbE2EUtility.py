@@ -236,6 +236,12 @@ def parseDeviceConfig(obj):
         global lan_port_number
         lan_port_number = config.get(deviceConfig, "LAN_PORT_Number")
 
+        global lan_port_name
+        lan_port_name = config.get(deviceConfig, "LAN_PORT_Name")
+
+        global throughput_tolerance_percent
+        throughput_tolerance_percent = float(config.get(deviceConfig, "THROUGHPUT_TOLERANCE_PERCENT"))
+
         global wan_ip
         wan_ip = config.get(deviceConfig, "WAN_IP")
 
@@ -636,6 +642,160 @@ def parseDeviceConfig(obj):
 
         global tftpfile
         tftpfile = config.get(deviceConfig, "PT_TFTPFILE")
+
+        global dhcpv6_testbed_enable
+        dhcpv6_testbed_enable = config.get(deviceConfig, "DHCPV6_TESTBED_ENABLE")
+
+        if dhcpv6_testbed_enable == "True":
+            global simulator_username
+            simulator_username = config.get(deviceConfig, "SIMULATOR_USERNAME")
+
+            global simulator_password
+            simulator_password = config.get(deviceConfig, "SIMULATOR_PASSWORD")
+
+            global simulator_ip
+            simulator_ip = config.get(deviceConfig, "SIMULATOR_IP")
+
+            global simulator_ssh_port
+            simulator_ssh_port = config.get(deviceConfig, "SIMULATOR_SSH_PORT")
+
+            global simulator_script_location
+            simulator_script_location = config.get(deviceConfig, "SIMULATOR_SCRIPT_LOCATION")
+
+            global simulator_dib_conf
+            simulator_dib_conf = config.get(deviceConfig, "SIMULATOR_DIB_CONF")
+
+            global simulator_ia_na_pool
+            simulator_ia_na_pool = config.get(deviceConfig, "SIMULATOR_IA_NA_POOL")
+
+            global simulator_pd_pool
+            simulator_pd_pool = config.get(deviceConfig, "SIMULATOR_PD_POOL")
+
+            global simulator_radvd_conf
+            simulator_radvd_conf = config.get(deviceConfig, "SIMULATOR_RADVD_CONF")
+
+            global simulator_ra_prefix
+            simulator_ra_prefix = config.get(deviceConfig, "SIMULATOR_RA_PREFIX")
+
+            global simulator_ra_router_lifetime
+            simulator_ra_router_lifetime = config.get(deviceConfig, "SIMULATOR_RA_ROUTER_LIFETIME")
+
+            global simulator_pcap_path
+            simulator_pcap_path = config.get(deviceConfig, "SIMULATOR_PCAP_PATH")
+
+            global simulator_lan_interface
+            simulator_lan_interface = config.get(deviceConfig, "SIMULATOR_LAN_INTERFACE")
+
+            global packet_analyzer_username
+            packet_analyzer_username = config.get(deviceConfig, "PACKET_ANALYZER_USERNAME")
+
+            global packet_analyzer_password
+            packet_analyzer_password = config.get(deviceConfig, "PACKET_ANALYZER_PASSWORD")
+
+            global packet_analyzer_ip
+            packet_analyzer_ip = config.get(deviceConfig, "PACKET_ANALYZER_IP")
+
+            global packet_analyzer_ssh_port
+            packet_analyzer_ssh_port = config.get(deviceConfig, "PACKET_ANALYZER_SSH_PORT")
+
+            global pcap_dir
+            pcap_dir = config.get(deviceConfig, "PCAP_DIR")
+
+            global packet_analyzer_tool_location
+            packet_analyzer_tool_location = config.get(deviceConfig, "PACKET_ANALYZER_TOOL_LOCATION")
+
+            global packet_analyzer_pcap_dir
+            packet_analyzer_pcap_dir = config.get(deviceConfig, "PACKET_ANALYZER_PCAP_DIR")
+
+            global dut_username
+            dut_username = config.get(deviceConfig, "DUT_USERNAME")
+
+            global dut_ssh_port
+            dut_ssh_port = config.get(deviceConfig, "DUT_SSH_PORT")
+
+            global dut_pcap_path
+            dut_pcap_path = config.get(deviceConfig, "DUT_PCAP_PATH")
+
+            global dut_wan_interface
+            dut_wan_interface = config.get(deviceConfig, "DUT_WAN_INTERFACE")
+
+            global dut_lan_interface
+            dut_lan_interface = config.get(deviceConfig, "DUT_LAN_INTERFACE")
+
+            global dhcpv6_active_wan_interface_param
+            dhcpv6_active_wan_interface_param = config.get(deviceConfig, "DHCPV6_ACTIVE_WAN_INTERFACE_PARAM")
+
+            global dhcpv6_client_interface_param
+            dhcpv6_client_interface_param = config.get(deviceConfig, "DHCPV6_CLIENT_INTERFACE_PARAM")
+
+            global dhcpv6_client_linux_interface_param
+            dhcpv6_client_linux_interface_param = config.get(deviceConfig, "DHCPV6_CLIENT_LINUX_INTERFACE_PARAM")
+
+            global dhcpv6_client_enable_param
+            dhcpv6_client_enable_param = config.get(deviceConfig, "DHCPV6_CLIENT_ENABLE_PARAM")
+
+            global dhcpv6_client_status_param
+            dhcpv6_client_status_param = config.get(deviceConfig, "DHCPV6_CLIENT_STATUS_PARAM")
+
+            global dhcpv6_server_pool_enable_param
+            dhcpv6_server_pool_enable_param = config.get(deviceConfig, "DHCPV6_SERVER_POOL_ENABLE_PARAM")
+
+            global dhcpv6_server_pool_status_param
+            dhcpv6_server_pool_status_param = config.get(deviceConfig, "DHCPV6_SERVER_POOL_STATUS_PARAM")
+
+            global dhcpv6_server_enable_param
+            dhcpv6_server_enable_param = config.get(deviceConfig, "DHCPV6_SERVER_ENABLE_PARAM")
+
+            global lan_ssh_port
+            lan_ssh_port = config.get(deviceConfig, "LAN_SSH_PORT")
+
+            global wlan_ssh_port
+            wlan_ssh_port = config.get(deviceConfig, "WLAN_SSH_PORT")
+
+            global dhcpv6_pd_prefix_param
+            dhcpv6_pd_prefix_param = config.get(deviceConfig, "DHCPV6_PD_PREFIX_PARAM")
+
+            global dhcpv6_pd_preferred_lifetime_param
+            dhcpv6_pd_preferred_lifetime_param = config.get(deviceConfig, "DHCPV6_PD_PREFERRED_LIFETIME_PARAM")
+
+            global dhcpv6_pd_valid_lifetime_param
+            dhcpv6_pd_valid_lifetime_param = config.get(deviceConfig, "DHCPV6_PD_VALID_LIFETIME_PARAM")
+
+            global dhcpv6_active_prefix_param
+            dhcpv6_active_prefix_param = config.get(deviceConfig, "DHCPV6_ACTIVE_PREFIX_PARAM")
+
+            global dhcpv6_lan_ra_managed_flag_param
+            dhcpv6_lan_ra_managed_flag_param = config.get(deviceConfig, "DHCPV6_LAN_RA_MANAGED_FLAG_PARAM")
+
+            global dhcpv6_lan_ra_other_flag_param
+            dhcpv6_lan_ra_other_flag_param = config.get(deviceConfig, "DHCPV6_LAN_RA_OTHER_FLAG_PARAM")
+
+            global dhcpv6_lan_ra_max_interval_param
+            dhcpv6_lan_ra_max_interval_param = config.get(deviceConfig, "DHCPV6_LAN_RA_MAX_INTERVAL_PARAM")
+
+            global dhcpv6_lan_ra_default_lifetime_param
+            dhcpv6_lan_ra_default_lifetime_param = config.get(deviceConfig, "DHCPV6_LAN_RA_DEFAULT_LIFETIME_PARAM")
+
+            global dhcpv6_outage_observe_sec
+            dhcpv6_outage_observe_sec = config.get(deviceConfig, "DHCPV6_OUTAGE_OBSERVE_SEC")
+
+            global dhcpv6_recovery_observe_sec
+            dhcpv6_recovery_observe_sec = config.get(deviceConfig, "DHCPV6_RECOVERY_OBSERVE_SEC")
+
+            global wan_ipv6_target
+            wan_ipv6_target = config.get(deviceConfig, "WAN_IPV6_TARGET")
+
+            global lan_ipv6_target
+            lan_ipv6_target = config.get(deviceConfig, "LAN_IPV6_TARGET")
+
+            global ethlan_pcap_path
+            ethlan_pcap_path = config.get(deviceConfig, "ETHLAN_PCAP_PATH")
+
+            global wlan_pcap_path
+            wlan_pcap_path = config.get(deviceConfig, "WLAN_PCAP_PATH")
+
+            global slaac_wait_sec
+            slaac_wait_sec = config.get(deviceConfig, "SLAAC_WAIT_SEC")
 
     except Exception as e:
         print(e);
